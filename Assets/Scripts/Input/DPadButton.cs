@@ -29,8 +29,19 @@ public class DPadButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         if (background != null) background.color = Color.Lerp(idleColor, Color.white, 0.25f);
     }
 
-    public void OnPointerUp(PointerEventData eventData)
+    public void OnPointerUp(PointerEventData eventData) => ResetLook();
+
+    // A system gesture or leaving the app can swallow the finger's release.
+    private void OnApplicationFocus(bool hasFocus)
     {
+        if (!hasFocus) ResetLook();
+    }
+
+    private void OnDisable() => ResetLook();
+
+    private void ResetLook()
+    {
+        if (baseScale == Vector3.zero) return; // before Awake
         transform.localScale = baseScale;
         if (background != null) background.color = idleColor;
     }

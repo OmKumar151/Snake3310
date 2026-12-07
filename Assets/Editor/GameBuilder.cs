@@ -76,6 +76,7 @@ public static class GameBuilder
             EditorUtility.DisplayProgressBar("Snake3310", "Game config...", 0.4f);
             GameConfig config = EnsureConfig(false);
             GameObject services = EnsureServicesPrefab();
+            EnsureLoadingScreen(ServicesPath);
 
             EditorUtility.DisplayProgressBar("Snake3310", "Main menu scene...", 0.55f);
             BuildMenuScene(config, services);
@@ -256,6 +257,78 @@ public static class GameBuilder
         return asset;
     }
 
+    /// <summary>
+    /// Adds the loading screen to the Services prefab's Fader (once; edits to it
+    /// are kept): the logo, a bobbing bead snake, "LOADING" and a progress bar.
+    /// </summary>
+    private static void EnsureLoadingScreen(string prefabPath)
+    {
+        GameObject root = PrefabUtility.LoadPrefabContents(prefabPath);
+        try
+        {
+            var services = root.GetComponent<Services>();
+            Transform fader = services.fader.transform;
+            if (fader.Find("Loading") != null) return;
+
+            var scaler = fader.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1080, 1920);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+
+            RectTransform loading = Rect("Loading", fader);
+            Place(loading, Center, Vector2.zero, new Vector2(900, 900));
+
+            Image logo = Img(loading, "Logo", S("UI/logo.png"), Color.white, sliced: false);
+            logo.preserveAspect = true;
+            Place(logo.rectTransform, Center, new Vector2(0, 230), new Vector2(760, 267));
+
+            // Bead snake: head + body beads that bob in a wave (Services.Update).
+            RectTransform snake = Rect("Snake", loading);
+            Place(snake, Center, new Vector2(0, -10), new Vector2(520, 120));
+            var beads = new List<RectTransform>();
+            for (int i = 0; i < 6; i++)
+            {
+                float size = Mathf.Lerp(70f, 38f, i / 5f);
+                Image bead = Img(snake, i == 0 ? "Head" : "Bead " + i,
+                    S(i == 0 ? "Snake/snake_head.png" : "UI/ui_circle.png"),
+                    Color.Lerp(Theme.Mint, Theme.Hex(0x23A992), i / 5f), sliced: false);
+                Place(bead.rectTransform, Center, new Vector2(150 - i * 62, 0), new Vector2(size, size));
+                if (i == 0)
+                {
+                    Image eyes = Img(bead.transform, "Eyes", S("Snake/snake_eyes.png"), Color.white, sliced: false);
+                    eyes.rectTransform.Fill();
+                }
+                beads.Add(bead.rectTransform);
+            }
+            Image apple = Img(snake, "Apple", S("Food/food_apple.png"), Color.white, sliced: false);
+            apple.preserveAspect = true;
+            Place(apple.rectTransform, Center, new Vector2(240, 0), new Vector2(64, 64));
+            services.loadingBeads = beads.ToArray();
+
+            TMP_Text label = Txt(loading, "Label", "LOADING", 46, Theme.TextDim, true);
+            label.characterSpacing = 12f;
+            Place(label.rectTransform, Center, new Vector2(0, -130), new Vector2(700, 70));
+
+            Image track = Img(loading, "BarTrack", S("UI/ui_rounded.png"), Theme.Surface, sliced: true);
+            Place(track.rectTransform, Center, new Vector2(0, -215), new Vector2(620, 34));
+            track.pixelsPerUnitMultiplier = 2.2f;
+            Image fill = Img(track.transform, "Fill", S("UI/ui_rounded.png"), Theme.Mint, sliced: false);
+            fill.rectTransform.Fill();
+            fill.rectTransform.offsetMin = new Vector2(5, 5);
+            fill.rectTransform.offsetMax = new Vector2(-5, -5);
+            fill.type = Image.Type.Filled;
+            fill.fillMethod = Image.FillMethod.Horizontal;
+            fill.fillAmount = 0f;
+            services.loadingBar = fill;
+
+            PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
+        }
+        finally
+        {
+            PrefabUtility.UnloadPrefabContents(root);
+        }
+    }
+
     // ---------- Config ----------
 
     private static GameConfig EnsureConfig(bool reset)
@@ -420,8 +493,10 @@ public static class GameBuilder
         var scaler = go.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1080, 1920);
-        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-        scaler.matchWidthOrHeight = 0.5f;
+        // Expand: the canvas is never smaller than 1080x1920 in either direction,
+        // so nothing designed for that size is squeezed together on tall phones
+        // or tablets; the extra space goes between the top and bottom groups.
+        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
 
         root = (RectTransform)go.transform;
         return SafeArea(root);
@@ -595,7 +670,10 @@ public static class GameBuilder
         Stretch(main);
         ui.mainPanel = main.gameObject.AddComponent<UIPanel>();
 
-        ui.coinsText = CoinPill(main, TopLeft, new Vector2(40, -40));
+        // Player avatar (opens the profile) with the coins beside it.
+        ui.profileButton = AvatarButton(main, "ProfileButton", config.skins[0], Theme.Surface,
+            TopLeft, new Vector2(40, -40), 130, out ui.profileAvatar);
+        ui.coinsText = CoinPill(main, TopLeft, new Vector2(190, -50));
         ui.settingsButton = RoundButton(main, "SettingsButton", S("Icons/icon_settings.png"),
             Theme.Surface, Theme.Text, TopRight, new Vector2(-40, -40), 130);
         ui.helpButton = RoundButton(main, "HelpButton", S("Icons/icon_help.png"),
@@ -613,8 +691,16 @@ public static class GameBuilder
         Layout(trophy.gameObject, 64, 64);
         ui.bestText = Txt(bestRow, "BestText", "BEST  0", 52, Theme.Yellow, true);
 
+        // Free space for the decorative snake, between the BEST row and the mode
+        // card. MenuSnakeDecor keeps the snake inside it on every screen shape.
+        RectTransform snakeArea = Rect("SnakeArea", main);
+        snakeArea.anchorMin = Vector2.zero;
+        snakeArea.anchorMax = Vector2.one;
+        snakeArea.offsetMin = new Vector2(70, 890);
+        snakeArea.offsetMax = new Vector2(-70, -700);
+
         // Mode picker
-        RectTransform modeCard = Card(main, "ModeCard", Bottom, new Vector2(0, 690), new Vector2(900, 220));
+        RectTransform modeCard = Card(main, "ModeCard", Bottom, new Vector2(0, 630), new Vector2(900, 220));
         ui.prevModeButton = RoundButton(modeCard, "PrevMode", S("Icons/icon_chevron.png"),
             Theme.SurfaceLight, Theme.Text, Left, new Vector2(24, 0), 140);
         ui.prevModeButton.transform.GetChild(0).localScale = new Vector3(-1f, 1f, 1f);
@@ -626,12 +712,13 @@ public static class GameBuilder
         Place(ui.modeDescText.rectTransform, Center, new Vector2(0, -44), new Vector2(560, 60));
 
         ui.playButton = PillButton(main, "PlayButton", "PLAY", S("Icons/icon_play.png"),
-            Theme.Mint, Theme.Ink, Bottom, new Vector2(0, 430), new Vector2(640, 200), 88);
+            Theme.Mint, Theme.Ink, Bottom, new Vector2(0, 380), new Vector2(640, 200), 88);
 
         ui.skinsButton = PillButton(main, "SkinsButton", "SKINS", S("Icons/icon_skins.png"),
-            Theme.Purple, Theme.Text, Bottom, new Vector2(-90, 200), new Vector2(460, 160), 60);
+            Theme.Purple, Theme.Text, Bottom, new Vector2(-90, 170), new Vector2(460, 160), 60);
         ui.quitButton = RoundButton(main, "QuitButton", S("Icons/icon_quit.png"),
-            Theme.Surface, Theme.Coral, Bottom, new Vector2(250, 200), 160);
+            Theme.Surface, Theme.Coral, Bottom, new Vector2(250, 170), 160);
+        decor.area = snakeArea;
 
         // ---------- Popups ----------
         var closeButtons = new List<Button>();
@@ -641,6 +728,7 @@ public static class GameBuilder
         ui.settingsPanel = BuildSettingsPopup(canvasRoot, closeButtons);
         ui.helpPanel = BuildHelpPopup(canvasRoot, config, closeButtons);
         ui.quitPanel = BuildQuitPopup(canvasRoot, out ui.quitYesButton, out ui.quitNoButton);
+        ui.profilePanel = BuildProfilePopup(canvasRoot, config, ui, closeButtons);
 
         ui.closeButtons = closeButtons.ToArray();
         ui.decor = decor;
@@ -842,7 +930,7 @@ public static class GameBuilder
 
     private static UIPanel BuildHelpPopup(RectTransform canvasRoot, GameConfig config, List<Button> closeButtons)
     {
-        UIPanel panel = Popup(canvasRoot, "HelpPopup", new Vector2(940, 1500), out RectTransform card);
+        UIPanel panel = Popup(canvasRoot, "HelpPopup", new Vector2(940, 1600), out RectTransform card);
         Title(card, "HOW TO PLAY");
         closeButtons.Add(CloseButton(card));
 
@@ -892,13 +980,13 @@ public static class GameBuilder
 
         TMP_Text t = Txt(row, "Title", title, 42, Theme.Text, true);
         t.alignment = TextAlignmentOptions.BottomLeft;
-        Place(t.rectTransform, Left, new Vector2(115, 20), new Vector2(700, 50));
+        Place(t.rectTransform, Left, new Vector2(115, 26), new Vector2(700, 50));
 
         TMP_Text d = Txt(row, "Desc", desc, 32, Theme.TextDim, false);
         d.alignment = TextAlignmentOptions.TopLeft;
-        Place(d.rectTransform, Left, new Vector2(115, -24), new Vector2(700, 46));
+        Place(d.rectTransform, Left, new Vector2(115, -30), new Vector2(700, 46));
 
-        y -= 106f;
+        y -= 112f;
     }
 
     private static UIPanel BuildQuitPopup(RectTransform canvasRoot, out Button yes, out Button no)
@@ -914,6 +1002,137 @@ public static class GameBuilder
         yes = PillButton(card, "YesButton", "QUIT", null, Theme.Coral, Theme.Ink,
             Bottom, new Vector2(185, 50), new Vector2(330, 140), 52);
         return panel;
+    }
+
+    /// <summary>
+    /// Profile: big avatar, Google Play name and sign-in, and a grid of avatars
+    /// (the Google profile picture, then one snake head per skin).
+    /// </summary>
+    private static UIPanel BuildProfilePopup(RectTransform canvasRoot, GameConfig config, MenuUI ui, List<Button> closeButtons)
+    {
+        UIPanel panel = Popup(canvasRoot, "ProfilePopup", new Vector2(940, 1340), out RectTransform card);
+        Title(card, "PROFILE");
+        closeButtons.Add(CloseButton(card));
+
+        RectTransform big = Rect("BigAvatar", card);
+        Place(big, Top, new Vector2(0, -180), new Vector2(260, 260));
+        Img(big, "Background", S("UI/ui_circle.png"), Theme.SurfaceLight, sliced: false).rectTransform.Fill();
+        ui.profileBigAvatar = BuildAvatar(big, 220, config.skins[0]);
+
+        ui.profileNameText = Txt(card, "Name", "GUEST", 64, Theme.Text, true);
+        ui.profileNameText.overflowMode = TextOverflowModes.Ellipsis;
+        Place(ui.profileNameText.rectTransform, Top, new Vector2(0, -460), new Vector2(820, 90));
+
+        ui.profileStatusText = Txt(card, "Status", "Playing as guest.\nProgress is saved on this phone.",
+            36, Theme.TextDim, false);
+        Place(ui.profileStatusText.rectTransform, Top, new Vector2(0, -560), new Vector2(820, 100));
+
+        ui.signInButton = PillButton(card, "SignInButton", "GOOGLE PLAY SIGN IN", S("Icons/icon_play.png"),
+            Theme.Mint, Theme.Ink, Top, new Vector2(0, -690), new Vector2(760, 130), 44);
+
+        float y = -860f;
+        Header(card, "CHOOSE AVATAR", ref y);
+
+        const float tile = 150f;
+        RectTransform grid = Rect("AvatarGrid", card);
+        Place(grid, Top, new Vector2(0, y - 10), new Vector2(850, tile * 2 + 24));
+        var layout = grid.gameObject.AddComponent<GridLayoutGroup>();
+        layout.cellSize = new Vector2(tile, tile);
+        layout.spacing = new Vector2(24, 24);
+        layout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+        layout.constraintCount = 5;
+        layout.childAlignment = TextAnchor.UpperCenter;
+
+        var buttons = new List<Button>();
+        var ids = new List<string>();
+
+        buttons.Add(AvatarTile(grid, "Google Photo", config.skins[0], tile));
+        ids.Add(SaveData.GoogleAvatar);
+        foreach (SkinData skin in config.skins)
+        {
+            buttons.Add(AvatarTile(grid, "Avatar " + skin.displayName, skin, tile));
+            ids.Add(skin.id);
+        }
+
+        ui.avatarButtons = buttons.ToArray();
+        ui.avatarIds = ids.ToArray();
+        return panel;
+    }
+
+    /// <summary>A round avatar button showing a skin's snake head (or a profile picture).</summary>
+    private static Button AvatarButton(Transform parent, string name, SkinData skin, Color color,
+        Vector2 anchor, Vector2 pos, float size, out SkinPreview preview)
+    {
+        RectTransform rt = Rect(name, parent);
+        Place(rt, anchor, pos, new Vector2(size, size));
+
+        var img = rt.gameObject.AddComponent<Image>();
+        img.sprite = S("UI/ui_circle.png");
+        img.color = color;
+
+        var b = rt.gameObject.AddComponent<Button>();
+        b.targetGraphic = img;
+        rt.gameObject.AddComponent<ButtonFeedback>();
+
+        preview = BuildAvatar(rt, size * 0.86f, skin);
+        return b;
+    }
+
+    /// <summary>
+    /// Avatar tile (the button): a mint "Selected" ring behind a round face,
+    /// and a "Lock" badge. MenuUI finds both by name.
+    /// </summary>
+    private static Button AvatarTile(RectTransform grid, string name, SkinData skin, float size)
+    {
+        RectTransform rt = Rect(name, grid);
+        rt.sizeDelta = new Vector2(size, size);
+
+        Image ring = Img(rt, "Selected", S("UI/ui_circle.png"), Theme.Mint, sliced: false);
+        ring.rectTransform.Fill();
+        ring.gameObject.SetActive(false);
+
+        Image face = Img(rt, "Face", S("UI/ui_circle.png"), Theme.SurfaceLight, sliced: false);
+        Place(face.rectTransform, Center, Vector2.zero, new Vector2(size - 18, size - 18));
+        face.raycastTarget = true;
+        BuildAvatar(face.rectTransform, (size - 18) * 0.86f, skin);
+
+        var b = rt.gameObject.AddComponent<Button>();
+        b.targetGraphic = face;
+        rt.gameObject.AddComponent<ButtonFeedback>();
+
+        Image lockIcon = Img(rt, "Lock", S("Icons/icon_lock.png"), Theme.TextDim, sliced: false);
+        Place(lockIcon.rectTransform, new Vector2(1f, 0f), new Vector2(-4, 4), new Vector2(48, 48));
+        lockIcon.gameObject.SetActive(skin.price > 0);
+        return b;
+    }
+
+    /// <summary>
+    /// A snake head (SkinPreview with no beads) plus a hidden round profile
+    /// picture that SkinPreview.ShowPhoto swaps in.
+    /// </summary>
+    private static SkinPreview BuildAvatar(RectTransform parent, float size, SkinData skin)
+    {
+        RectTransform rt = Rect("Avatar", parent);
+        Place(rt, Center, Vector2.zero, new Vector2(size, size));
+        var preview = rt.gameObject.AddComponent<SkinPreview>();
+
+        preview.head = Img(rt, "Head", S("Snake/snake_head.png"), Color.white, sliced: false);
+        Place(preview.head.rectTransform, Center, Vector2.zero, new Vector2(size * 0.8f, size * 0.8f));
+        preview.eyes = Img(rt, "Eyes", S("Snake/snake_eyes.png"), Color.white, sliced: false);
+        Place(preview.eyes.rectTransform, Center, Vector2.zero, new Vector2(size * 0.8f, size * 0.8f));
+
+        Image mask = Img(rt, "PhotoMask", S("UI/ui_circle.png"), Color.white, sliced: false);
+        mask.rectTransform.Fill();
+        mask.gameObject.AddComponent<Mask>().showMaskGraphic = false;
+
+        RectTransform photo = Rect("Photo", mask.transform);
+        Stretch(photo);
+        preview.photo = photo.gameObject.AddComponent<RawImage>();
+        preview.photo.raycastTarget = false;
+        mask.gameObject.SetActive(false);
+
+        preview.Show(skin);
+        return preview;
     }
 
     // ======================================================== GAME
@@ -993,6 +1212,8 @@ public static class GameBuilder
 
         RectTransform safe = CreateCanvas("GameCanvas", out RectTransform canvasRoot);
         var ui = canvasRoot.gameObject.AddComponent<GameUI>();
+        // The board keeps exactly the HUD's and controls' space free (canvas units).
+        board.hudScaler = canvasRoot.GetComponent<CanvasScaler>();
 
         // ---------- HUD ----------
         RectTransform hud = Rect("HUD", safe);

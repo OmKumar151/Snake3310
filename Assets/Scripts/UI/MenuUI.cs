@@ -3,8 +3,8 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// Main menu scene: title, mode picker, play, and the skins / settings /
-/// how-to-play / quit popups.
+/// Main menu scene: title, mode picker, play, and the profile / skins /
+/// settings / how-to-play / quit popups.
 /// </summary>
 public class MenuUI : MonoBehaviour
 {
@@ -31,6 +31,21 @@ public class MenuUI : MonoBehaviour
     public Button helpButton;
     public Button quitButton;
 
+    [Header("Profile")]
+    public UIPanel profilePanel;
+    [Tooltip("Avatar button on the main panel; opens the profile.")]
+    public Button profileButton;
+    public SkinPreview profileAvatar;
+    [Tooltip("Large avatar inside the profile popup.")]
+    public SkinPreview profileBigAvatar;
+    public TMP_Text profileNameText;
+    public TMP_Text profileStatusText;
+    public Button signInButton;
+    [Tooltip("Avatar tiles. Each has a SkinPreview, a \"Lock\" and a \"Selected\" child.")]
+    public Button[] avatarButtons = new Button[0];
+    [Tooltip("Per tile: a skin id, or \"google\" for the Google Play profile picture.")]
+    public string[] avatarIds = new string[0];
+
     [Header("Popups")]
     public Button[] closeButtons;
     public Button quitYesButton;
@@ -56,6 +71,14 @@ public class MenuUI : MonoBehaviour
         quitButton.onClick.AddListener(() => Open(quitPanel));
         quitYesButton.onClick.AddListener(Quit);
         quitNoButton.onClick.AddListener(CloseAll);
+        profileButton.onClick.AddListener(() => Open(profilePanel));
+        signInButton.onClick.AddListener(SignIn);
+
+        for (int i = 0; i < avatarButtons.Length && i < avatarIds.Length; i++)
+        {
+            string id = avatarIds[i];
+            avatarButtons[i].onClick.AddListener(() => SaveData.Avatar = id);
+        }
 
         foreach (Button b in closeButtons)
             b.onClick.AddListener(CloseAll);
@@ -65,24 +88,35 @@ public class MenuUI : MonoBehaviour
 
         if (shop != null && decor != null)
             shop.SkinEquipped += skin => decor.View.ApplySkin(skin);
+        if (shop != null)
+            shop.SkinEquipped += _ => RefreshProfile();
 
         SaveData.CoinsChanged += RefreshCoins;
+        SaveData.AvatarChanged += RefreshProfile;
+        Services.AccountChanged += RefreshProfile;
 
         mainPanel.Show(true);
         skinsPanel.Hide(true);
         settingsPanel.Hide(true);
         helpPanel.Hide(true);
         quitPanel.Hide(true);
+        profilePanel.Hide(true);
 
         RefreshCoins();
         RefreshMode();
+        RefreshProfile();
 
         // First launch: show how to play.
         if (SaveData.GamesPlayed == 0)
             Open(helpPanel);
     }
 
-    private void OnDestroy() => SaveData.CoinsChanged -= RefreshCoins;
+    private void OnDestroy()
+    {
+        SaveData.CoinsChanged -= RefreshCoins;
+        SaveData.AvatarChanged -= RefreshProfile;
+        Services.AccountChanged -= RefreshProfile;
+    }
 
     private void Update()
     {
@@ -100,11 +134,13 @@ public class MenuUI : MonoBehaviour
     }
 
     private bool AnyPopupOpen() =>
-        skinsPanel.IsShown || settingsPanel.IsShown || helpPanel.IsShown || quitPanel.IsShown;
+        skinsPanel.IsShown || settingsPanel.IsShown || helpPanel.IsShown || quitPanel.IsShown ||
+        profilePanel.IsShown;
 
     private void Open(UIPanel panel)
     {
         CloseAll();
+        if (panel == profilePanel) RefreshProfile();
         panel.Show();
     }
 
@@ -114,6 +150,7 @@ public class MenuUI : MonoBehaviour
         if (settingsPanel.IsShown) settingsPanel.Hide();
         if (helpPanel.IsShown) helpPanel.Hide();
         if (quitPanel.IsShown) quitPanel.Hide();
+        if (profilePanel.IsShown) profilePanel.Hide();
     }
 
     private void ChangeMode(int delta)
@@ -144,6 +181,88 @@ public class MenuUI : MonoBehaviour
     private void RefreshCoins()
     {
         coinsText.text = SaveData.Coins.ToString();
+    }
+
+    // ---------------- PROFILE ----------------
+
+    private void SignIn()
+    {
+        if (Services.Instance != null) Services.Instance.SignIn();
+    }
+
+    private void RefreshProfile()
+    {
+        Services services = Services.Instance;
+        GameConfig config = GameConfig.Instance;
+        if (config == null) return;
+
+        bool signedIn = services != null && services.IsSignedIn;
+        Texture photo = signedIn ? services.Photo : null;
+
+        // Resolve the chosen avatar: the Google picture needs a sign-in, and a
+        // skin head needs that skin unlocked; otherwise use the equipped skin.
+        string chosen = SaveData.Avatar;
+        bool usePhoto = chosen == SaveData.GoogleAvatar && photo != null;
+        SkinData skin = config.SelectedSkin;
+        if (!usePhoto && !string.IsNullOrEmpty(chosen) && chosen != SaveData.GoogleAvatar)
+        {
+            SkinData picked = config.GetSkin(chosen);
+            if (picked.id == chosen && SaveData.IsUnlocked(picked)) skin = picked;
+        }
+        string shownId = usePhoto ? SaveData.GoogleAvatar : skin.id;
+
+        ShowAvatar(profileAvatar, usePhoto, photo, skin);
+        ShowAvatar(profileBigAvatar, usePhoto, photo, skin);
+
+        if (profileNameText != null)
+            profileNameText.text = signedIn && !string.IsNullOrEmpty(services.PlayerName)
+                ? services.PlayerName
+                : "GUEST";
+
+        if (profileStatusText != null)
+            profileStatusText.text = signedIn
+                ? "Signed in with Google Play.\nYour progress is saved to your account."
+                : Services.AccountsAvailable
+                    ? "Sign in to keep your progress\non every phone."
+                    : "Playing as guest.\nProgress is saved on this phone.";
+
+        if (signInButton != null)
+            signInButton.gameObject.SetActive(!signedIn && Services.AccountsAvailable);
+
+        for (int i = 0; i < avatarButtons.Length && i < avatarIds.Length; i++)
+        {
+            Button tile = avatarButtons[i];
+            string id = avatarIds[i];
+            var preview = tile.GetComponentInChildren<SkinPreview>(true);
+            Transform lockIcon = tile.transform.Find("Lock");
+            Transform ring = tile.transform.Find("Selected");
+
+            bool unlocked;
+            if (id == SaveData.GoogleAvatar)
+            {
+                // Only offered once the profile picture has arrived.
+                unlocked = photo != null;
+                tile.gameObject.SetActive(unlocked);
+                if (unlocked && preview != null) preview.ShowPhoto(photo);
+            }
+            else
+            {
+                SkinData tileSkin = config.GetSkin(id);
+                unlocked = SaveData.IsUnlocked(tileSkin);
+                if (preview != null) preview.Show(tileSkin, !unlocked);
+            }
+
+            tile.interactable = unlocked;
+            if (lockIcon != null) lockIcon.gameObject.SetActive(!unlocked);
+            if (ring != null) ring.gameObject.SetActive(id == shownId);
+        }
+    }
+
+    private static void ShowAvatar(SkinPreview preview, bool usePhoto, Texture photo, SkinData skin)
+    {
+        if (preview == null) return;
+        if (usePhoto) preview.ShowPhoto(photo);
+        else preview.Show(skin);
     }
 
     private void Play()

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Marks the app as a game. Android 16+ (target SDK 36) ignores orientation
+     locks on tablets and foldables, except for games: this keeps Snake in
+     portrait there, as on phones. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.snake3310.gamecategory">
+  <application android:appCategory="game" />
+</manifest>

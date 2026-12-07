@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.UI;
 
 /// <summary>
 /// Owns the play grid and draws it. On mobile it sizes itself to the device
@@ -30,6 +31,18 @@ public class Board : MonoBehaviour
     [Tooltip("Bottom space used instead when the on-screen D-pad is enabled.")]
     [Range(0f, 0.5f)] public float bottomReservedDPad = 0.27f;
 
+    [Header("Exact HUD Space (preferred)")]
+    [Tooltip("Scaler of the game canvas. When set, the space kept free for the HUD and " +
+             "controls is measured in its canvas units, so the board never runs under " +
+             "them on any screen shape. Empty = use the fractions above.")]
+    public CanvasScaler hudScaler;
+    [Tooltip("Canvas units kept free below the top of the safe area (score, power-ups, pause).")]
+    public float hudUnits = 225f;
+    [Tooltip("Canvas units kept free above the bottom of the safe area in swipe mode.")]
+    public float controlsUnits = 70f;
+    [Tooltip("Canvas units kept free above the bottom of the safe area for the D-pad.")]
+    public float dpadUnits = 560f;
+
     [Header("Parts (children in the Hierarchy)")]
     [Tooltip("Checkerboard. Its texture is generated at runtime to match the grid size.")]
     public SpriteRenderer tiles;
@@ -59,9 +72,20 @@ public class Board : MonoBehaviour
             bottomReserved = bottomReservedDPad;
 
         Camera cam = Camera.main;
-        Center = cam != null ? FitToScreen(cam) : FixedSize();
-        origin = Center - WorldSize * 0.5f;
+        if (cam != null) Layout(cam, Screen.width, Screen.height, Screen.safeArea);
+        else
+        {
+            Center = FixedSize();
+            origin = Center - WorldSize * 0.5f;
+            BuildVisuals();
+        }
+    }
 
+    /// <summary>Sizes the grid and camera for a screen and redraws the board.</summary>
+    public void Layout(Camera cam, float screenW, float screenH, Rect safe)
+    {
+        Center = FitToScreen(cam, screenW, screenH, safe);
+        origin = Center - WorldSize * 0.5f;
         BuildVisuals();
     }
 
@@ -72,17 +96,26 @@ public class Board : MonoBehaviour
         return transform.position;
     }
 
-    private Vector2 FitToScreen(Camera cam)
+    private Vector2 FitToScreen(Camera cam, float screenW, float screenH, Rect safe)
     {
         DisablePixelPerfect(cam);
 
-        float screenW = Mathf.Max(1, Screen.width);
-        float screenH = Mathf.Max(1, Screen.height);
+        screenW = Mathf.Max(1, screenW);
+        screenH = Mathf.Max(1, screenH);
         float aspect = screenW / screenH;
 
-        Rect safe = Screen.safeArea;
         float safeX0 = safe.xMin / screenW, safeX1 = safe.xMax / screenW;
         float safeY0 = safe.yMin / screenH, safeY1 = safe.yMax / screenH;
+
+        // Exact space for the HUD and controls, from the canvas layout.
+        if (hudScaler != null)
+        {
+            float scale = CanvasScale(hudScaler, screenW, screenH);
+            float safeH = Mathf.Max(1f, safe.height);
+            bool dpad = SaveData.Controls == ControlScheme.DPad;
+            topReserved = Mathf.Clamp(hudUnits * scale / safeH, 0f, 0.45f);
+            bottomReserved = Mathf.Clamp((dpad ? dpadUnits : controlsUnits) * scale / safeH, 0f, 0.5f);
+        }
 
         float padding = sidePadding * cellSize;
         float usableFraction = 1f - topReserved - bottomReserved;
@@ -126,6 +159,25 @@ public class Board : MonoBehaviour
         return new Vector2(
             bottomLeft.x + (safeX0 + safeX1) * 0.5f * viewW,
             (areaBottom + areaTop) * 0.5f);
+    }
+
+    /// <summary>Screen pixels per canvas unit, as the CanvasScaler computes it.</summary>
+    public static float CanvasScale(CanvasScaler scaler, float screenW, float screenH)
+    {
+        if (scaler.uiScaleMode != CanvasScaler.ScaleMode.ScaleWithScreenSize)
+            return scaler.scaleFactor;
+
+        Vector2 r = scaler.referenceResolution;
+        switch (scaler.screenMatchMode)
+        {
+            case CanvasScaler.ScreenMatchMode.Expand:
+                return Mathf.Min(screenW / r.x, screenH / r.y);
+            case CanvasScaler.ScreenMatchMode.Shrink:
+                return Mathf.Max(screenW / r.x, screenH / r.y);
+            default:
+                float w = Mathf.Log(screenW / r.x, 2f), h = Mathf.Log(screenH / r.y, 2f);
+                return Mathf.Pow(2f, Mathf.Lerp(w, h, scaler.matchWidthOrHeight));
+        }
     }
 
     /// <summary>

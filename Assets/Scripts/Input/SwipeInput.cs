@@ -7,6 +7,11 @@ using UnityEngine.EventSystems;
 /// A single continuous drag can chain several turns: every time the finger
 /// travels past the threshold a new direction fires and the start point resets.
 /// Touches that begin on a UI element (e.g. the pause button) are ignored.
+///
+/// Phone gestures: when the system takes a touch over (back swipe from a
+/// side, home / app-switch swipe from the bottom, notification shade from
+/// the top) the touch arrives as Canceled. That is not the player's swipe,
+/// so it never turns the snake. Losing focus forgets any touch in progress.
 /// </summary>
 public class SwipeInput : MonoBehaviour
 {
@@ -80,12 +85,26 @@ public class SwipeInput : MonoBehaviour
                     break;
 
                 case TouchPhase.Ended:
-                case TouchPhase.Canceled:
                     TrySwipe(touch.position);
                     tracking = false;
                     fingerId = -1;
                     break;
+
+                case TouchPhase.Canceled:
+                    // Taken over by a system gesture: not a turn.
+                    tracking = false;
+                    fingerId = -1;
+                    break;
             }
+        }
+    }
+
+    private void OnApplicationFocus(bool hasFocus)
+    {
+        if (!hasFocus)
+        {
+            tracking = false;
+            fingerId = -1;
         }
     }
 

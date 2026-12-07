@@ -16,11 +16,19 @@ public enum ControlScheme
 
 /// <summary>
 /// Everything the game remembers between sessions, stored in PlayerPrefs.
+/// Every write goes through here, so it can be copied to and from the
+/// Google Play Games cloud save as one block (Export / Import).
 /// </summary>
 public static class SaveData
 {
     public static event Action CoinsChanged;
     public static event Action SettingsChanged;
+    /// <summary>Anything saved changed (used to upload the cloud save).</summary>
+    public static event Action Changed;
+    public static event Action AvatarChanged;
+
+    /// <summary>Avatar id meaning "use the Google Play profile picture".</summary>
+    public const string GoogleAvatar = "google";
 
     private const string CoinsKey = "coins";
     private const string SkinKey = "skin_selected";
@@ -32,6 +40,8 @@ public static class SaveData
     private const string SensitivityKey = "sensitivity";
     private const string GamesPlayedKey = "games_played";
     private const string ModeKey = "mode";
+    private const string AvatarKey = "profile_avatar";
+    private const string ModifiedKey = "save_modified";
 
     // ---------------- PROGRESS ----------------
 
@@ -40,6 +50,7 @@ public static class SaveData
     public static void SetBest(GameMode mode, int score)
     {
         PlayerPrefs.SetInt("best_" + mode, score);
+        Touch();
         PlayerPrefs.Save();
     }
 
@@ -49,6 +60,7 @@ public static class SaveData
         private set
         {
             PlayerPrefs.SetInt(CoinsKey, Mathf.Max(0, value));
+            Touch();
             PlayerPrefs.Save();
             CoinsChanged?.Invoke();
         }
@@ -66,13 +78,13 @@ public static class SaveData
     public static int GamesPlayed
     {
         get => PlayerPrefs.GetInt(GamesPlayedKey, 0);
-        set => PlayerPrefs.SetInt(GamesPlayedKey, value);
+        set { PlayerPrefs.SetInt(GamesPlayedKey, value); Touch(); }
     }
 
     public static GameMode LastMode
     {
         get => (GameMode)PlayerPrefs.GetInt(ModeKey, 0);
-        set => PlayerPrefs.SetInt(ModeKey, (int)value);
+        set { PlayerPrefs.SetInt(ModeKey, (int)value); Touch(); }
     }
 
     // ---------------- SKINS ----------------
@@ -83,6 +95,7 @@ public static class SaveData
         set
         {
             PlayerPrefs.SetString(SkinKey, value);
+            Touch();
             PlayerPrefs.Save();
         }
     }
@@ -99,6 +112,7 @@ public static class SaveData
         if (set.Add(skin.id))
         {
             PlayerPrefs.SetString(UnlockedKey, string.Join(",", set));
+            Touch();
             PlayerPrefs.Save();
         }
     }
@@ -145,9 +159,124 @@ public static class SaveData
     private static void SetSetting(string key, int value)
     {
         PlayerPrefs.SetInt(key, value);
+        Touch();
         PlayerPrefs.Save();
         SettingsChanged?.Invoke();
     }
+
+    // ---------------- PROFILE ----------------
+
+    /// <summary>
+    /// The chosen avatar: a skin id (that skin's snake head) or GoogleAvatar.
+    /// Empty = follow the equipped skin.
+    /// </summary>
+    public static string Avatar
+    {
+        get => PlayerPrefs.GetString(AvatarKey, "");
+        set
+        {
+            if (value == Avatar) return;
+            PlayerPrefs.SetString(AvatarKey, value ?? "");
+            Touch();
+            PlayerPrefs.Save();
+            AvatarChanged?.Invoke();
+        }
+    }
+
+    // ---------------- CLOUD SAVE ----------------
+
+    // Saved keys copied to the cloud. Never includes anything only about
+    // this phone (e.g. whether it has synced before).
+    private static readonly string[] IntKeys =
+    {
+        CoinsKey, SoundKey, MusicKey, VibrationKey, ControlsKey, SensitivityKey,
+        GamesPlayedKey, ModeKey, "best_" + GameMode.Classic, "best_" + GameMode.NoWalls
+    };
+
+    private static readonly string[] StringKeys = { SkinKey, UnlockedKey, AvatarKey };
+
+    [Serializable]
+    private class CloudData
+    {
+        public long modified;
+        public string[] intKeys;
+        public int[] intValues;
+        public string[] stringKeys;
+        public string[] stringValues;
+    }
+
+    /// <summary>When anything was last saved on this phone (UTC ticks).</summary>
+    public static long LastModified =>
+        long.TryParse(PlayerPrefs.GetString(ModifiedKey, "0"), out long v) ? v : 0;
+
+    private static void Touch()
+    {
+        PlayerPrefs.SetString(ModifiedKey, DateTime.UtcNow.Ticks.ToString());
+        Changed?.Invoke();
+    }
+
+    /// <summary>All saved progress and settings as JSON.</summary>
+    public static string Export()
+    {
+        var data = new CloudData
+        {
+            modified = LastModified,
+            intKeys = IntKeys,
+            intValues = new int[IntKeys.Length],
+            stringKeys = StringKeys,
+            stringValues = new string[StringKeys.Length]
+        };
+
+        for (int i = 0; i < IntKeys.Length; i++)
+            data.intValues[i] = PlayerPrefs.GetInt(IntKeys[i], DefaultInt(IntKeys[i]));
+        for (int i = 0; i < StringKeys.Length; i++)
+            data.stringValues[i] = PlayerPrefs.GetString(StringKeys[i], "");
+
+        return JsonUtility.ToJson(data);
+    }
+
+    /// <summary>When an exported save was made (UTC ticks); 0 if unreadable.</summary>
+    public static long GetExportModified(string json)
+    {
+        CloudData data = Parse(json);
+        return data != null ? data.modified : 0;
+    }
+
+    /// <summary>Replaces everything saved here with an exported save.</summary>
+    public static bool Import(string json)
+    {
+        CloudData data = Parse(json);
+        if (data == null || data.intKeys == null || data.intValues == null) return false;
+
+        for (int i = 0; i < data.intKeys.Length && i < data.intValues.Length; i++)
+            if (Array.IndexOf(IntKeys, data.intKeys[i]) >= 0)
+                PlayerPrefs.SetInt(data.intKeys[i], data.intValues[i]);
+
+        if (data.stringKeys != null && data.stringValues != null)
+            for (int i = 0; i < data.stringKeys.Length && i < data.stringValues.Length; i++)
+                if (Array.IndexOf(StringKeys, data.stringKeys[i]) >= 0)
+                    PlayerPrefs.SetString(data.stringKeys[i], data.stringValues[i] ?? "");
+
+        PlayerPrefs.SetString(ModifiedKey, data.modified.ToString());
+        PlayerPrefs.Save();
+
+        CoinsChanged?.Invoke();
+        SettingsChanged?.Invoke();
+        AvatarChanged?.Invoke();
+        return true;
+    }
+
+    private static CloudData Parse(string json)
+    {
+        if (string.IsNullOrEmpty(json)) return null;
+        try { return JsonUtility.FromJson<CloudData>(json); }
+        catch (Exception) { return null; }
+    }
+
+    // Matches the defaults used by the getters above.
+    private static int DefaultInt(string key) =>
+        key == SoundKey || key == MusicKey || key == VibrationKey ? 1 :
+        key == SensitivityKey ? 1 : 0;
 }
 
 /// <summary>Carries the chosen mode from the menu into the game scene.</summary>
