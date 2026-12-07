@@ -6,8 +6,11 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Snake 2D Lite/Scenes/DemoScene.unity
-    guid: cd53f17cc6f0636408eb90c35ab55096
+    path: Assets/Scenes/MainMenu.unity
+    guid: 5c9b5731b4cf8124b9ec53719d866aa3
+  - enabled: 1
+    path: Assets/Scenes/Game.unity
+    guid: 0fe6f33c15b89d04e8f814dde22013ea
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 3590b91b4603b465dbb4216d601bff33, type: 3}
   m_UseUCBPForAssetBundles: 0

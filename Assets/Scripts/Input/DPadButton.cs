@@ -1,0 +1,37 @@
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+/// <summary>
+/// One arrow of the on-screen D-pad. Fires on touch-down (not release)
+/// so turns feel instant.
+/// </summary>
+public class DPadButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
+{
+    public Vector2Int direction = Vector2Int.up;
+    public Image background;
+
+    private Color idleColor;
+    private Vector3 baseScale;
+
+    private void Awake()
+    {
+        baseScale = transform.localScale;
+        if (background != null) idleColor = background.color;
+    }
+
+    public void OnPointerDown(PointerEventData eventData)
+    {
+        SwipeInput.Send(direction);
+        Haptics.Vibrate(8, androidOnly: true);
+
+        transform.localScale = baseScale * 0.9f;
+        if (background != null) background.color = Color.Lerp(idleColor, Color.white, 0.25f);
+    }
+
+    public void OnPointerUp(PointerEventData eventData)
+    {
+        transform.localScale = baseScale;
+        if (background != null) background.color = idleColor;
+    }
+}

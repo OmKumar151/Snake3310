@@ -1,197 +1,445 @@
+using System;
 using System.Collections.Generic;
-using TMPro;
 using UnityEngine;
 
+
+/// <summary>
+/// Runs a round in the Game scene: countdown, scoring, pickups, power-ups,
+/// pause and game over. UI listens to the events (see GameUI).
+/// </summary>
+[DefaultExecutionOrder(-50)]
 public class GameManager : MonoBehaviour
 {
-    public static GameManager Instance;
+    public static GameManager Instance { get; private set; }
 
     public enum GameState
     {
-        MainMenu,
+        Countdown,
         Playing,
+        Paused,
         GameOver
     }
 
-    [Header("State")]
-    public GameState state;
-
     [Header("References")]
     public SnakeController snake;
-    public Apple applePrefab;
+    public SnakeView snakeView;
+    public PickupManager pickups;
 
-    private Apple currentApple;
+    [Header("Round")]
+    [Tooltip("Seconds of 3-2-1 before a round starts or resumes.")]
+    public float countdownSeconds = 3f;
 
-    [Header("UI - Panels")]
-    public GameObject mainMenuPanel;
-    public GameObject gameOverPanel;
-    public GameObject hudPanel;
+    [Header("Haptics (ms)")]
+    public int eatVibrationMs = 12;
+    public int powerUpVibrationMs = 25;
+    public int deathVibrationMs = 140;
 
-    [Header("UI - Text")]
-    public TMP_Text scoreText;
-    public TMP_Text finalScoreText;
-    public TMP_Text highScoreText;
-    public TMP_Text menuHighScoreText;
+    public GameState State { get; private set; } = GameState.Countdown;
+    public GameMode Mode { get; private set; }
+    public int Score { get; private set; }
+    public int Best { get; private set; }
+    public bool IsNewBest { get; private set; }
+    public bool BoardCleared { get; private set; }
+    public int CoinsEarned { get; private set; }
+    public int FoodsEaten { get; private set; }
 
-    private int score;
-    private int highScore;
+    /// <summary>Turns are only buffered while counting down or playing.</summary>
+    public bool AcceptsInput => State == GameState.Playing || State == GameState.Countdown;
+
+    public event Action<GameState> StateChanged;
+    public event Action<int, int> ScoreChanged;     // score, delta
+    public event Action<int> CountdownTick;         // 3, 2, 1, then 0 for GO
+    public event Action<PowerUpData> PowerUpStarted;
+    public event Action<PowerUpType> PowerUpEnded;
+
+    private readonly Dictionary<PowerUpType, float> powerUps = new Dictionary<PowerUpType, float>();
+    private readonly List<PowerUpType> expired = new List<PowerUpType>();
+
+    private float countdownTimer;
+    private int countdownValue;
+    private float powerUpTimer;
+    private bool resuming;
+
+    private GameConfig Config => GameConfig.Instance;
+
+    // ---------------- LIFECYCLE ----------------
 
     private void Awake()
     {
         Instance = this;
+
+        Mode = GameSession.Mode;
+        Best = SaveData.GetBest(Mode);
+
+        if (FindFirstObjectByType<SwipeInput>() == null)
+            gameObject.AddComponent<SwipeInput>();
+
+        if (pickups == null) pickups = GetComponent<PickupManager>();
+        if (snakeView == null && snake != null) snakeView = snake.GetComponent<SnakeView>();
+    }
+
+    private void OnEnable()
+    {
+        if (snake == null) return;
+        snake.Stepped += OnSnakeStepped;
+        snake.Died += OnSnakeDied;
+    }
+
+    private void OnDisable()
+    {
+        if (snake == null) return;
+        snake.Stepped -= OnSnakeStepped;
+        snake.Died -= OnSnakeDied;
     }
 
     private void Start()
     {
-        highScore = PlayerPrefs.GetInt("HighScore", 0);
-
-        ShowMainMenu();
+        Board.Instance.SetWrapLook(Mode == GameMode.NoWalls);
+        StartRound();
     }
 
     private void Update()
     {
-        if (state == GameState.Playing)
+        // Escape == Android back button.
+        if (Input.GetKeyDown(KeyCode.Escape))
+            HandleBack();
+
+        if (Input.GetKeyDown(KeyCode.P) || Input.GetKeyDown(KeyCode.Space))
         {
-            CheckAppleCollision();
+            if (State == GameState.Paused) ResumeGame();
+            else PauseGame();
+        }
+
+        switch (State)
+        {
+            case GameState.Countdown:
+                TickCountdown();
+                break;
+
+            case GameState.Playing:
+                TickPowerUps(Time.deltaTime);
+                TickPowerUpSpawns(Time.deltaTime);
+                break;
+        }
+    }
+
+    private void OnApplicationPause(bool paused)
+    {
+        if (paused) PauseGame();
+    }
+
+#if !UNITY_EDITOR
+    private void OnApplicationFocus(bool hasFocus)
+    {
+        if (!hasFocus) PauseGame();
+    }
+#endif
+
+    private void HandleBack()
+    {
+        switch (State)
+        {
+            case GameState.Countdown:
+            case GameState.Playing:
+                PauseGame();
+                break;
+            case GameState.Paused:
+                ResumeGame();
+                break;
+            case GameState.GameOver:
+                GoToMenu();
+                break;
         }
     }
 
     // ---------------- STATE CONTROL ----------------
 
-    public void StartGame()
+    public void StartRound()
     {
-        ClearApple();
+        Score = 0;
+        CoinsEarned = 0;
+        FoodsEaten = 0;
+        IsNewBest = false;
+        BoardCleared = false;
+        ScoreChanged?.Invoke(Score, 0);
 
-        state = GameState.Playing;
+        ClearPowerUps(silent: true);
+        powerUpTimer = UnityEngine.Random.Range(Config.powerUpInterval.x, Config.powerUpInterval.y) * 0.6f;
 
-        score = 0;
-        UpdateScoreUI();
-
-        mainMenuPanel.SetActive(false);
-        gameOverPanel.SetActive(false);
-        hudPanel.SetActive(true);
-
+        snake.WrapWalls = Mode == GameMode.NoWalls;
         snake.ResetSnake();
+        snakeView.ResetVisuals();
 
-        SpawnApple();
+        pickups.ClearAll();
+        pickups.SpawnFood();
+
+        resuming = false;
+        BeginCountdown();
     }
 
-    public void ShowMainMenu()
+    public void RestartGame() => StartRound();
+
+    public void PauseGame()
     {
-        state = GameState.MainMenu;
+        if (State != GameState.Playing && State != GameState.Countdown)
+            return;
 
-        mainMenuPanel.SetActive(true);
-        gameOverPanel.SetActive(false);
-        hudPanel.SetActive(false);
-
-        menuHighScoreText.text = "High Score: " + highScore;
+        snake.Running = false;
+        AudioManager.SetMusicDucked(true);
+        SetState(GameState.Paused);
     }
 
-    public void GameOver()
+    public void ResumeGame()
     {
-        state = GameState.GameOver;
+        if (State != GameState.Paused) return;
 
-        AudioManager.Instance.PlayGameOver();
+        AudioManager.SetMusicDucked(false);
+        resuming = true;
+        BeginCountdown();
+    }
 
-        if (score > highScore)
+    public void GoToMenu()
+    {
+        AudioManager.SetMusicDucked(false);
+        Services.LoadScene(Services.MenuScene);
+    }
+
+    private void BeginCountdown()
+    {
+        float seconds = resuming ? Mathf.Min(countdownSeconds, 2f) : countdownSeconds;
+
+        if (seconds <= 0f)
         {
-            highScore = score;
-            PlayerPrefs.SetInt("HighScore", highScore);
-            PlayerPrefs.Save();
+            StartPlaying();
+            return;
         }
 
-        gameOverPanel.SetActive(true);
-        hudPanel.SetActive(false);
+        countdownTimer = seconds;
+        countdownValue = Mathf.CeilToInt(countdownTimer);
 
-        finalScoreText.text = "Score: " + score;
-        highScoreText.text = "High Score: " + highScore;
+        SetState(GameState.Countdown);
+        CountdownTick?.Invoke(countdownValue);
+        AudioManager.Play(Sfx.Tick);
     }
 
-    public void RestartGame()
+    private void TickCountdown()
     {
-        StartGame();
+        countdownTimer -= Time.unscaledDeltaTime;
+
+        if (countdownTimer <= 0f)
+        {
+            CountdownTick?.Invoke(0);
+            AudioManager.Play(Sfx.Go);
+            StartPlaying();
+            return;
+        }
+
+        int value = Mathf.CeilToInt(countdownTimer);
+        if (value != countdownValue)
+        {
+            countdownValue = value;
+            CountdownTick?.Invoke(value);
+            AudioManager.Play(Sfx.Tick);
+        }
     }
 
-    public void GoToMainMenu()
+    private void StartPlaying()
     {
-        ClearApple();
+        snake.Running = true;
+        SetState(GameState.Playing);
+    }
 
-        ShowMainMenu();
+    private void SetState(GameState newState)
+    {
+        State = newState;
+
+        bool active = newState == GameState.Playing || newState == GameState.Countdown;
+        Screen.sleepTimeout = active ? SleepTimeout.NeverSleep : SleepTimeout.SystemSetting;
+
+        StateChanged?.Invoke(newState);
     }
 
     // ---------------- GAMEPLAY ----------------
 
-    private void CheckAppleCollision()
+    private void OnSnakeStepped()
     {
-        if (currentApple == null)
-            return;
+        Vector2Int head = snake.GetHeadPosition();
+        int magnet = HasPowerUp(PowerUpType.Magnet) ? Config.magnetRadius : 0;
 
-        if (snake.GetHeadPosition() == currentApple.GridPosition)
+        List<Pickup> hits = pickups.CollectAt(head, magnet);
+        bool needFood = false;
+
+        // Copy: collecting can spawn new pickups.
+        var collected = new List<Pickup>(hits);
+        foreach (Pickup p in collected)
         {
-            score++;
+            p.Collect(snakeView.Head, snake.StepDuration);
+            pickups.Release(p);
 
-            AudioManager.Instance.PlayEat();
-
-            snake.Grow();
-
-            Destroy(currentApple.gameObject);
-            currentApple = null;
-
-            SpawnApple();
-            UpdateScoreUI();
-        }
-    }
-
-    private void SpawnApple()
-    {
-        List<Vector2Int> freeCells = new List<Vector2Int>();
-
-        for (int x = 1; x < Board.Instance.width - 1; x++)
-        {
-            for (int y = 1; y < Board.Instance.height - 1; y++)
+            if (p.IsPowerUp)
             {
-                freeCells.Add(new Vector2Int(x, y));
+                ActivatePowerUp(p.PowerUp, p.transform.position);
+            }
+            else
+            {
+                EatFood(p);
+                if (!p.Food.bonus) needFood = true;
             }
         }
 
-        foreach (Vector2Int pos in snake.GetSnakePositions())
+        if (needFood && !pickups.SpawnFood())
         {
-            freeCells.Remove(pos);
+            // No free cell left: the snake fills the board.
+            BoardCleared = true;
+            EndRound();
         }
-
-        Vector2Int spawn = freeCells[Random.Range(0, freeCells.Count)];
-
-        currentApple = Instantiate(
-            applePrefab,
-            Board.Instance.GridToWorld(spawn),
-            Quaternion.identity
-        );
-
-        currentApple.SetGridPosition(spawn);
     }
 
-    private void ClearApple()
+    private void EatFood(Pickup p)
     {
-        if (currentApple != null)
+        FoodData food = p.Food;
+        int multiplier = HasPowerUp(PowerUpType.Double) ? 2 : 1;
+        int points = food.points * multiplier;
+
+        Score += points;
+        FoodsEaten++;
+        ScoreChanged?.Invoke(Score, points);
+
+        snake.Grow(food.growth);
+        snake.SpeedUp();
+        snakeView.Pulse();
+
+        Vector3 pos = Board.Instance.GridToWorld(p.Cell);
+        FxManager.Burst(pos, food.color, food.bonus ? 18 : 10, food.bonus ? 5f : 3.5f);
+        FxManager.FloatText(pos, "+" + points, multiplier > 1 ? Theme.Orange : Theme.Text, food.bonus ? 6f : 4.5f);
+
+        if (food.bonus)
         {
-            Destroy(currentApple.gameObject);
-            currentApple = null;
+            FxManager.Ring(pos, food.color, 2.6f);
+            AudioManager.Play(Sfx.Bonus);
+            Haptics.Vibrate(eatVibrationMs * 2, androidOnly: true);
         }
-
-
-        Apple[] apples = FindObjectsByType<Apple>(FindObjectsSortMode.None);
-
-        foreach (Apple apple in apples)
+        else
         {
-            Destroy(apple.gameObject);
+            // Pitch climbs a little as the snake grows: subtle sense of progress.
+            AudioManager.Play(Sfx.Eat, 1f + Mathf.Min(0.35f, FoodsEaten * 0.01f));
+            Haptics.Vibrate(eatVibrationMs, androidOnly: true);
+
+            if (!pickups.HasBonus && UnityEngine.Random.value < Config.bonusFoodChance)
+                pickups.SpawnBonus();
         }
     }
 
-    private void UpdateScoreUI()
+    private void OnSnakeDied()
     {
-        if (scoreText != null)
-            scoreText.text = "Score: " + score;
+        snakeView.SetDead(true);
+        ClearPowerUps(silent: true);
+
+        AudioManager.Play(Sfx.Die);
+        Haptics.Vibrate(deathVibrationMs);
+        CameraShake.Shake(0.35f, 0.45f);
+        Board.Instance.FlashFrame(Theme.Coral);
+        FxManager.Burst(snakeView.Head.position, Theme.Coral, 16, 5f);
+
+        EndRound();
     }
 
-    public int GetScore() => score;
+    private void EndRound()
+    {
+        snake.Running = false;
+
+        if (Score > Best)
+        {
+            Best = Score;
+            IsNewBest = Score > 0;
+            SaveData.SetBest(Mode, Best);
+        }
+
+        CoinsEarned = Score * Config.coinsPerPoint;
+        if (CoinsEarned > 0) SaveData.AddCoins(CoinsEarned);
+
+        SaveData.GamesPlayed++;
+        PlayerPrefs.Save();
+
+        SetState(GameState.GameOver);
+    }
+
+    // ---------------- POWER-UPS ----------------
+
+    public bool HasPowerUp(PowerUpType type) => powerUps.ContainsKey(type);
+
+    /// <summary>0..1 time remaining for an active power-up (0 if inactive).</summary>
+    public float PowerUpFraction(PowerUpType type)
+    {
+        if (!powerUps.TryGetValue(type, out float left)) return 0f;
+
+        PowerUpData data = Config.GetPowerUp(type);
+        return data != null && data.duration > 0f ? Mathf.Clamp01(left / data.duration) : 0f;
+    }
+
+    private void ActivatePowerUp(PowerUpData data, Vector3 pos)
+    {
+        powerUps[data.type] = data.duration;
+        ApplyPowerUps();
+
+        AudioManager.Play(Sfx.PowerUp);
+        Haptics.Vibrate(powerUpVibrationMs, androidOnly: true);
+        FxManager.Burst(pos, data.color, 16, 5f);
+        FxManager.Ring(pos, data.color, 3f);
+        FxManager.FloatText(pos, data.displayName.ToUpperInvariant() + "!", data.color, 4.5f);
+        snakeView.Flash(data.color);
+        snakeView.Pulse();
+
+        PowerUpStarted?.Invoke(data);
+    }
+
+    private void TickPowerUps(float dt)
+    {
+        if (powerUps.Count == 0) return;
+
+        expired.Clear();
+        var keys = new List<PowerUpType>(powerUps.Keys);
+        foreach (PowerUpType type in keys)
+        {
+            float left = powerUps[type] - dt;
+            if (left <= 0f) expired.Add(type);
+            else powerUps[type] = left;
+        }
+
+        foreach (PowerUpType type in expired)
+        {
+            powerUps.Remove(type);
+            AudioManager.Play(Sfx.PowerDown);
+            PowerUpEnded?.Invoke(type);
+        }
+
+        if (expired.Count > 0) ApplyPowerUps();
+    }
+
+    private void TickPowerUpSpawns(float dt)
+    {
+        if (Config.powerUps.Length == 0 || pickups.HasPowerUp) return;
+
+        powerUpTimer -= dt;
+        if (powerUpTimer > 0f) return;
+
+        pickups.SpawnPowerUp();
+        powerUpTimer = UnityEngine.Random.Range(Config.powerUpInterval.x, Config.powerUpInterval.y);
+    }
+
+    private void ApplyPowerUps()
+    {
+        snake.Ghost = HasPowerUp(PowerUpType.Ghost);
+        snake.SpeedFactor = HasPowerUp(PowerUpType.Slow) ? Config.slowFactor : 1f;
+    }
+
+    private void ClearPowerUps(bool silent)
+    {
+        var active = new List<PowerUpType>(powerUps.Keys);
+        powerUps.Clear();
+        ApplyPowerUps();
+
+        if (silent) return;
+        foreach (PowerUpType t in active) PowerUpEnded?.Invoke(t);
+    }
 }

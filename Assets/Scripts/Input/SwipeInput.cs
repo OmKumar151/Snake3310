@@ -1,0 +1,134 @@
+using System;
+using UnityEngine;
+using UnityEngine.EventSystems;
+
+/// <summary>
+/// Turns swipes (touch or mouse drag) and arrow/WASD keys into a direction.
+/// A single continuous drag can chain several turns: every time the finger
+/// travels past the threshold a new direction fires and the start point resets.
+/// Touches that begin on a UI element (e.g. the pause button) are ignored.
+/// </summary>
+public class SwipeInput : MonoBehaviour
+{
+    public static event Action<Vector2Int> DirectionPressed;
+
+    [Tooltip("Swipe distance for Low / Medium / High sensitivity, as a fraction of the screen's shorter side.")]
+    public float[] thresholds = { 0.075f, 0.05f, 0.032f };
+
+    [Tooltip("Fire while the finger is still moving (snappier) instead of only on release.")]
+    public bool fireDuringDrag = true;
+
+    private bool tracking;
+    private int fingerId = -1;
+    private Vector2 startPos;
+
+    private float ThresholdPixels
+    {
+        get
+        {
+            int i = Mathf.Clamp(SaveData.Sensitivity, 0, thresholds.Length - 1);
+            return thresholds[i] * Mathf.Min(Screen.width, Screen.height);
+        }
+    }
+
+    /// <summary>Lets other controls (the on-screen D-pad) steer the snake.</summary>
+    public static void Send(Vector2Int dir) => DirectionPressed?.Invoke(dir);
+
+    private void Update()
+    {
+        ReadKeyboard();
+
+        if (Input.touchCount > 0)
+            ReadTouches();
+        else if (!Input.touchSupported)
+            ReadMouse();
+    }
+
+    private void ReadKeyboard()
+    {
+        if (Input.GetKeyDown(KeyCode.W) || Input.GetKeyDown(KeyCode.UpArrow)) Send(Vector2Int.up);
+        if (Input.GetKeyDown(KeyCode.S) || Input.GetKeyDown(KeyCode.DownArrow)) Send(Vector2Int.down);
+        if (Input.GetKeyDown(KeyCode.A) || Input.GetKeyDown(KeyCode.LeftArrow)) Send(Vector2Int.left);
+        if (Input.GetKeyDown(KeyCode.D) || Input.GetKeyDown(KeyCode.RightArrow)) Send(Vector2Int.right);
+    }
+
+    private void ReadTouches()
+    {
+        for (int i = 0; i < Input.touchCount; i++)
+        {
+            Touch touch = Input.GetTouch(i);
+
+            if (!tracking)
+            {
+                if (touch.phase == TouchPhase.Began && !IsOverUI(touch.fingerId))
+                {
+                    tracking = true;
+                    fingerId = touch.fingerId;
+                    startPos = touch.position;
+                }
+                continue;
+            }
+
+            if (touch.fingerId != fingerId)
+                continue;
+
+            switch (touch.phase)
+            {
+                case TouchPhase.Moved:
+                case TouchPhase.Stationary:
+                    if (fireDuringDrag) TrySwipe(touch.position);
+                    break;
+
+                case TouchPhase.Ended:
+                case TouchPhase.Canceled:
+                    TrySwipe(touch.position);
+                    tracking = false;
+                    fingerId = -1;
+                    break;
+            }
+        }
+    }
+
+    private void ReadMouse()
+    {
+        if (Input.GetMouseButtonDown(0) && !IsOverUI(-1))
+        {
+            tracking = true;
+            startPos = Input.mousePosition;
+        }
+        else if (tracking && Input.GetMouseButton(0))
+        {
+            if (fireDuringDrag) TrySwipe(Input.mousePosition);
+        }
+        else if (tracking && Input.GetMouseButtonUp(0))
+        {
+            TrySwipe(Input.mousePosition);
+            tracking = false;
+        }
+    }
+
+    private void TrySwipe(Vector2 position)
+    {
+        Vector2 delta = position - startPos;
+
+        if (delta.magnitude < ThresholdPixels)
+            return;
+
+        Vector2Int dir = Mathf.Abs(delta.x) > Mathf.Abs(delta.y)
+            ? new Vector2Int(delta.x > 0 ? 1 : -1, 0)
+            : new Vector2Int(0, delta.y > 0 ? 1 : -1);
+
+        startPos = position;
+        Send(dir);
+    }
+
+    private static bool IsOverUI(int pointerId)
+    {
+        EventSystem es = EventSystem.current;
+        if (es == null) return false;
+
+        return pointerId < 0
+            ? es.IsPointerOverGameObject()
+            : es.IsPointerOverGameObject(pointerId);
+    }
+}

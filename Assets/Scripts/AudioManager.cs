@@ -1,78 +1,104 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 
+public enum Sfx
+{
+    Eat,
+    Bonus,
+    PowerUp,
+    PowerDown,
+    Die,
+    Click,
+    Tick,
+    Go,
+    Coin,
+    NewBest,
+    Error
+}
+
+[Serializable]
+public class SfxClip
+{
+    public Sfx id;
+    public AudioClip clip;
+    [Range(0f, 1f)] public float volume = 1f;
+}
+
+/// <summary>
+/// Plays sound effects and the music loop. Lives on the Services prefab
+/// (Assets/Prefabs/Services) next to its two AudioSources.
+/// </summary>
 public class AudioManager : MonoBehaviour
 {
-    public static AudioManager Instance;
+    public static AudioManager Instance { get; private set; }
 
-    public AudioSource source;
+    [Header("Sources")]
+    public AudioSource sfxSource;
+    public AudioSource musicSource;
 
-    public AudioClip eat;
-    public AudioClip gameOver;
-    public AudioClip button;
+    [Header("Clips")]
+    public SfxClip[] sounds = Array.Empty<SfxClip>();
+    public AudioClip music;
+    [Range(0f, 1f)] public float musicVolume = 0.35f;
 
-    private bool muted;
+    private readonly Dictionary<Sfx, SfxClip> clips = new Dictionary<Sfx, SfxClip>();
+    private readonly Dictionary<Sfx, float> lastPlayed = new Dictionary<Sfx, float>();
 
-
-    private void Awake()
+    /// <summary>Called by Services on the copy that survives across scenes.</summary>
+    public void Init()
     {
-        if (Instance == null)
-        {
-            Instance = this;
-            DontDestroyOnLoad(gameObject);
-        }
-        else
-        {
-            Destroy(gameObject);
-        }
+        Instance = this;
 
+        foreach (SfxClip s in sounds)
+            if (s != null && s.clip != null) clips[s.id] = s;
 
-        muted =
-            PlayerPrefs.GetInt("Muted", 0) == 1;
+        musicSource.clip = music;
+        musicSource.loop = true;
+        musicSource.volume = musicVolume;
 
-
-        source.mute = muted;
+        SaveData.SettingsChanged += ApplySettings;
+        ApplySettings();
     }
 
-
-    public void PlayEat()
+    private void OnDestroy()
     {
-        if (!muted)
-            source.PlayOneShot(eat);
+        if (Instance == this) SaveData.SettingsChanged -= ApplySettings;
     }
 
-
-    public void PlayGameOver()
+    private void ApplySettings()
     {
-        if (!muted)
-            source.PlayOneShot(gameOver);
+        sfxSource.mute = !SaveData.Sound;
+
+        bool wantMusic = SaveData.Music && musicSource.clip != null;
+        if (wantMusic && !musicSource.isPlaying) musicSource.Play();
+        else if (!wantMusic && musicSource.isPlaying) musicSource.Stop();
     }
 
-
-    public void PlayButton()
+    /// <summary>Plays a sound effect. Safe to call when there is no AudioManager.</summary>
+    public static void Play(Sfx sfx, float pitch = 1f)
     {
-        if (!muted)
-            source.PlayOneShot(button);
+        if (Instance != null) Instance.PlayInternal(sfx, pitch);
     }
 
-
-    public void ToggleMute()
+    private void PlayInternal(Sfx sfx, float pitch)
     {
-        muted = !muted;
+        if (!SaveData.Sound || !clips.TryGetValue(sfx, out SfxClip s))
+            return;
 
-        source.mute = muted;
+        // Avoid stacking the same clip several times in one frame (e.g. magnet pulls).
+        if (lastPlayed.TryGetValue(sfx, out float t) && Time.unscaledTime - t < 0.03f)
+            return;
+        lastPlayed[sfx] = Time.unscaledTime;
 
-
-        PlayerPrefs.SetInt(
-            "Muted",
-            muted ? 1 : 0
-        );
-
-        PlayerPrefs.Save();
+        sfxSource.pitch = pitch;
+        sfxSource.PlayOneShot(s.clip, s.volume);
     }
 
-
-    public bool IsMuted()
+    /// <summary>Ducks the music, e.g. while paused.</summary>
+    public static void SetMusicDucked(bool ducked)
     {
-        return muted;
+        if (Instance == null) return;
+        Instance.musicSource.volume = ducked ? Instance.musicVolume * 0.35f : Instance.musicVolume;
     }
 }

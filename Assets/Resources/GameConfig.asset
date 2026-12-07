@@ -1,0 +1,162 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ab2b355bbe510cc44917acc7f4b58968, type: 3}
+  m_Name: GameConfig
+  m_EditorClassIdentifier: 
+  skins:
+  - id: mint
+    displayName: Mint
+    price: 0
+    headColor: {r: 0.29411766, g: 0.8901961, b: 0.6745098, a: 1}
+    bodyStart: {r: 0.29411766, g: 0.8901961, b: 0.6745098, a: 1}
+    bodyEnd: {r: 0.13725491, g: 0.6627451, b: 0.57254905, a: 1}
+    pattern: 0
+  - id: ocean
+    displayName: Ocean
+    price: 60
+    headColor: {r: 0.29803923, g: 0.7882353, b: 0.9411765, a: 1}
+    bodyStart: {r: 0.29803923, g: 0.7882353, b: 0.9411765, a: 1}
+    bodyEnd: {r: 0.22745098, g: 0.37254903, b: 0.8784314, a: 1}
+    pattern: 1
+  - id: sunset
+    displayName: Sunset
+    price: 120
+    headColor: {r: 1, g: 0.64705884, b: 0.32156864, a: 1}
+    bodyStart: {r: 1, g: 0.62352943, b: 0.2627451, a: 1}
+    bodyEnd: {r: 1, g: 0.3647059, b: 0.56078434, a: 1}
+    pattern: 1
+  - id: grape
+    displayName: Grape
+    price: 200
+    headColor: {r: 0.7254902, g: 0.54901963, b: 1, a: 1}
+    bodyStart: {r: 0.60784316, g: 0.3647059, b: 0.8980392, a: 1}
+    bodyEnd: {r: 0.35686275, g: 0.24705882, b: 0.76862746, a: 1}
+    pattern: 2
+  - id: lemon
+    displayName: Lemon Lime
+    price: 300
+    headColor: {r: 1, g: 0.8784314, b: 0.4, a: 1}
+    bodyStart: {r: 1, g: 0.81960785, b: 0.4, a: 1}
+    bodyEnd: {r: 0.54509807, g: 0.83137256, b: 0.3137255, a: 1}
+    pattern: 3
+  - id: ruby
+    displayName: Ruby
+    price: 450
+    headColor: {r: 1, g: 0.36078432, b: 0.47843137, a: 1}
+    bodyStart: {r: 1, g: 0.3019608, b: 0.42745098, a: 1}
+    bodyEnd: {r: 0.6431373, g: 0.07450981, b: 0.23529412, a: 1}
+    pattern: 3
+  - id: phantom
+    displayName: Phantom
+    price: 650
+    headColor: {r: 0.93333334, g: 0.94509804, b: 1, a: 1}
+    bodyStart: {r: 0.8901961, g: 0.9098039, b: 1, a: 1}
+    bodyEnd: {r: 0.49019608, g: 0.53333336, b: 0.7607843, a: 1}
+    pattern: 2
+  - id: lava
+    displayName: Lava
+    price: 900
+    headColor: {r: 1, g: 0.7176471, b: 0.011764706, a: 1}
+    bodyStart: {r: 0.9843137, g: 0.52156866, b: 0, a: 1}
+    bodyEnd: {r: 0.8156863, g: 0, b: 0, a: 1}
+    pattern: 1
+  - id: neon
+    displayName: Neon
+    price: 1200
+    headColor: {r: 0.96862745, g: 0.14509805, b: 0.52156866, a: 1}
+    bodyStart: {r: 0.96862745, g: 0.14509805, b: 0.52156866, a: 1}
+    bodyEnd: {r: 0.29803923, g: 0.7882353, b: 0.9411765, a: 1}
+    pattern: 0
+  foods:
+  - id: apple
+    displayName: Apple
+    prefab: {fileID: 8343903683112455581, guid: 57bf96016a678e443a12e9f73a6a1cdc, type: 3}
+    sprite: {fileID: 21300000, guid: 6eebf05022d12df43a9e69a6445cf42d, type: 3}
+    points: 1
+    growth: 1
+    weight: 6
+    bonus: 0
+    lifetime: 0
+    color: {r: 1, g: 0.3882353, b: 0.3882353, a: 1}
+  - id: cherry
+    displayName: Cherries
+    prefab: {fileID: 6388702456909575838, guid: bc032de43f97d7c4c8c53ea9747602b7, type: 3}
+    sprite: {fileID: 21300000, guid: 9ba43d80055e1fa46b044e7790131b77, type: 3}
+    points: 2
+    growth: 1
+    weight: 2
+    bonus: 0
+    lifetime: 0
+    color: {r: 1, g: 0.41960785, b: 0.6039216, a: 1}
+  - id: berries
+    displayName: Grapes
+    prefab: {fileID: 3573663138110968174, guid: 9a5b85eff57c91e488fc4ac58564f193, type: 3}
+    sprite: {fileID: 21300000, guid: 502ec948347e6a04a881c05d94b50d88, type: 3}
+    points: 3
+    growth: 2
+    weight: 1
+    bonus: 0
+    lifetime: 0
+    color: {r: 0.60784316, g: 0.3647059, b: 0.8980392, a: 1}
+  - id: golden
+    displayName: Golden Apple
+    prefab: {fileID: 233791826172033573, guid: c489b499ce45bd348b9f599d880e0689, type: 3}
+    sprite: {fileID: 21300000, guid: 6953315b29dc99848ac1c1913010d1e2, type: 3}
+    points: 5
+    growth: 1
+    weight: 1
+    bonus: 1
+    lifetime: 6
+    color: {r: 1, g: 0.74509805, b: 0.23529412, a: 1}
+  powerUps:
+  - type: 0
+    displayName: Ghost
+    description: Pass through your own body
+    prefab: {fileID: 5886423206428451475, guid: 88cd5b085281a5c4ca37f6760e5b9c73, type: 3}
+    sprite: {fileID: 21300000, guid: f4fd7027fa28afa49943aca0a77a1c80, type: 3}
+    icon: {fileID: 21300000, guid: 10e8deaf775aea8418b63662a11862b3, type: 3}
+    duration: 8
+    color: {r: 0.29803923, g: 0.7882353, b: 0.9411765, a: 1}
+  - type: 1
+    displayName: Slow-Mo
+    description: Slows the snake down
+    prefab: {fileID: 2972971454545099396, guid: 8d02825d59b412840b5c892ff97ce6e4, type: 3}
+    sprite: {fileID: 21300000, guid: 2e362982dd614c04aa00f8d1d482f3a9, type: 3}
+    icon: {fileID: 21300000, guid: 02601e538a6ba264f906bd406e6b0ea5, type: 3}
+    duration: 8
+    color: {r: 0.60784316, g: 0.3647059, b: 0.8980392, a: 1}
+  - type: 2
+    displayName: Magnet
+    description: Pulls in nearby food
+    prefab: {fileID: 5120052357597243892, guid: 0512730d365a09249948532c1fd85dcf, type: 3}
+    sprite: {fileID: 21300000, guid: 1b3217dc811f54448abf8c7ecff61ef2, type: 3}
+    icon: {fileID: 21300000, guid: 864a01fedcf2a35419e8d4713e219be5, type: 3}
+    duration: 10
+    color: {r: 1, g: 0.41960785, b: 0.6039216, a: 1}
+  - type: 3
+    displayName: Double
+    description: Double points for every bite
+    prefab: {fileID: 2811828213552738739, guid: dc2ca0409af723c41b15adc5e6e8fdbe, type: 3}
+    sprite: {fileID: 21300000, guid: 8fd2e181e9f6c7f4f8fb664ece5f327a, type: 3}
+    icon: {fileID: 21300000, guid: 78f0cf95770c2dd419e2e935f2c68b73, type: 3}
+    duration: 10
+    color: {r: 1, g: 0.62352943, b: 0.2627451, a: 1}
+  bonusFoodChance: 0.15
+  powerUpInterval: {x: 12, y: 20}
+  powerUpLifetime: 9
+  slowFactor: 1.6
+  magnetRadius: 2
+  coinsPerPoint: 1
+  bodyPlain: {fileID: 2100000, guid: 75e3c1de6f3512141acc1a5c1cabf826, type: 2}
+  bodyStripes: {fileID: 2100000, guid: a0d71fa1a3a9a0b4bb3d909a5586471a, type: 2}
+  bodyDots: {fileID: 2100000, guid: 526dc93d41f4dbc45acd9e575f42cf18, type: 2}
+  bodyScales: {fileID: 2100000, guid: 71858417ffa077343941c422aa6aef03, type: 2}

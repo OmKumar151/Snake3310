@@ -1,296 +1,243 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Serialization;
 
+/// <summary>
+/// Grid logic for the snake: cells, turning, stepping, growing and dying.
+/// It knows nothing about sprites; <see cref="SnakeView"/> draws it, using
+/// <see cref="Progress"/> to glide smoothly between grid steps.
+/// </summary>
 public class SnakeController : MonoBehaviour
 {
-    [Header("Movement")]
-    public float moveDelay = 0.2f;
+    [Header("Speed")]
+    [FormerlySerializedAs("moveDelay")]
+    [Tooltip("Seconds per cell at the start of a round.")]
+    public float startMoveDelay = 0.2f;
 
-    private float moveTimer;
+    [Tooltip("Fastest the snake can get (seconds per cell).")]
+    public float minMoveDelay = 0.075f;
+
+    [FormerlySerializedAs("speedUpPerApple")]
+    [Tooltip("How much faster each food makes the snake (seconds).")]
+    public float speedUpPerFood = 0.004f;
+
+    [Header("Body")]
+    public int startLength = 4;
+
+    [Header("Input")]
+    [Tooltip("How many turns can be buffered ahead of the next step.")]
+    public int maxQueuedTurns = 2;
+
+    /// <summary>Raised after every step the snake survives.</summary>
+    public event Action Stepped;
+
+    /// <summary>Raised once when the snake crashes.</summary>
+    public event Action Died;
+
+    /// <summary>Raised when the snake actually changes direction.</summary>
+    public event Action Turned;
+
+    private readonly List<Vector2Int> cells = new List<Vector2Int>();
+    private readonly List<Vector2Int> turnQueue = new List<Vector2Int>();
 
     private Vector2Int direction = Vector2Int.right;
-    private Vector2Int nextDirection;
+    private Vector2Int tailFrom;
+    private float moveTimer;
+    private float moveDelay;
+    private int pendingGrowth;
 
-    [Header("Starting Position")]
-    public Vector2Int startPosition = new Vector2Int(9, 9);
+    /// <summary>The snake only moves while this is true.</summary>
+    public bool Running { get; set; }
 
-    [Header("References")]
-    public Transform headTransform;
-    public GameObject bodyPrefab;
-    public GameObject tailPrefab;
+    /// <summary>Walls wrap around instead of killing.</summary>
+    public bool WrapWalls { get; set; }
 
-    [Header("Sprites")]
-    public SnakeSprites snakeSprites;
+    /// <summary>The snake can pass through its own body.</summary>
+    public bool Ghost { get; set; }
 
-    private List<Vector2Int> snakePositions = new List<Vector2Int>();
-    private List<GameObject> snakeObjects = new List<GameObject>();
+    /// <summary>Multiplies the time per step (above 1 = slower).</summary>
+    public float SpeedFactor { get; set; } = 1f;
 
-    private bool isDead = false;
+    public bool IsDead { get; private set; }
+    public int Length => cells.Count;
+    public Vector2Int Direction => direction;
+    public IReadOnlyList<Vector2Int> Cells => cells;
 
-    private void Start()
-    {
-        if (Board.Instance == null)
-        {
-            Debug.LogError("Board.Instance is NULL.");
-            return;
-        }
+    /// <summary>The cell the tail left on the last step (equal to the tail when growing).</summary>
+    public Vector2Int TailFrom => tailFrom;
 
-        nextDirection = direction;
+    public float StepDuration => moveDelay * SpeedFactor;
 
-        CreateSnake();
-        UpdateVisuals();
-    }
+    /// <summary>0..1: how far the snake is through the current step.</summary>
+    public float Progress => IsDead ? 1f : Mathf.Clamp01(moveTimer / StepDuration);
+
+    private void OnEnable() => SwipeInput.DirectionPressed += QueueTurn;
+    private void OnDisable() => SwipeInput.DirectionPressed -= QueueTurn;
 
     private void Update()
     {
-        if (GameManager.Instance.state != GameManager.GameState.Playing)
+        if (!Running || IsDead || cells.Count == 0 || Board.Instance == null)
             return;
-
-        if (isDead) return;
-
-        HandleInput();
 
         moveTimer += Time.deltaTime;
 
-        if (moveTimer >= moveDelay)
+        // A long frame could cover more than one step; keep the grid honest.
+        int guard = 0;
+        while (moveTimer >= StepDuration && !IsDead && guard++ < 4)
         {
-            moveTimer = 0f;
-            Move();
-            UpdateVisuals();
+            moveTimer -= StepDuration;
+            Step();
         }
     }
 
-    private void HandleInput()
+    // ---------------- INPUT ----------------
+
+    private void QueueTurn(Vector2Int dir)
     {
-        if (Input.GetKeyDown(KeyCode.W) && direction != Vector2Int.down)
-            nextDirection = Vector2Int.up;
+        if (IsDead || GameManager.Instance == null || !GameManager.Instance.AcceptsInput)
+            return;
 
-        if (Input.GetKeyDown(KeyCode.S) && direction != Vector2Int.up)
-            nextDirection = Vector2Int.down;
+        // Compare against the last *queued* turn so quick double-swipes work.
+        Vector2Int last = turnQueue.Count > 0 ? turnQueue[turnQueue.Count - 1] : direction;
 
-        if (Input.GetKeyDown(KeyCode.A) && direction != Vector2Int.right)
-            nextDirection = Vector2Int.left;
+        if (dir == last || dir == -last || turnQueue.Count >= maxQueuedTurns)
+            return;
 
-        if (Input.GetKeyDown(KeyCode.D) && direction != Vector2Int.left)
-            nextDirection = Vector2Int.right;
+        turnQueue.Add(dir);
     }
 
-    private void Move()
+    // ---------------- MOVEMENT ----------------
+
+    private void Step()
     {
-        direction = nextDirection;
+        Board board = Board.Instance;
 
-        Vector2Int newHead = snakePositions[0] + direction;
-
-        // ❌ WALL COLLISION
-        if (!Board.Instance.IsInside(newHead))
+        if (turnQueue.Count > 0)
         {
-            GameOver();
+            direction = turnQueue[0];
+            turnQueue.RemoveAt(0);
+            Turned?.Invoke();
+        }
+
+        Vector2Int next = cells[0] + direction;
+
+        if (!board.IsInside(next))
+        {
+            if (WrapWalls)
+            {
+                next = board.Wrap(next);
+            }
+            else
+            {
+                Die();
+                return;
+            }
+        }
+
+        bool tailMoves = pendingGrowth == 0;
+
+        if (!Ghost && HitsBody(next, tailMoves))
+        {
+            Die();
             return;
         }
 
-        // ❌ SELF COLLISION
-        if (IsCollidingWithSelf(newHead))
+        cells.Insert(0, next);
+
+        if (tailMoves)
         {
-            GameOver();
-            return;
+            tailFrom = cells[cells.Count - 1];
+            cells.RemoveAt(cells.Count - 1);
+        }
+        else
+        {
+            // Growing: the tail stays where it is this step.
+            pendingGrowth--;
+            tailFrom = cells[cells.Count - 1];
         }
 
-        snakePositions.Insert(0, newHead);
-        snakePositions.RemoveAt(snakePositions.Count - 1);
+        Stepped?.Invoke();
     }
 
-    private bool IsCollidingWithSelf(Vector2Int position)
+    private bool HitsBody(Vector2Int position, bool tailMoves)
     {
-        for (int i = 0; i < snakePositions.Count; i++)
+        // The tail moves out of the way this step unless we're growing,
+        // so moving into it is allowed.
+        int count = tailMoves ? cells.Count - 1 : cells.Count;
+
+        for (int i = 0; i < count; i++)
         {
-            if (snakePositions[i] == position)
+            if (cells[i] == position)
                 return true;
         }
 
         return false;
     }
 
-    private void GameOver()
+    private void Die()
     {
-        isDead = true;
-        GameManager.Instance.GameOver();
+        IsDead = true;
+        Running = false;
+        turnQueue.Clear();
+        moveTimer = StepDuration;
+
+        Died?.Invoke();
     }
 
-    private void CreateSnake()
+    // ---------------- API ----------------
+
+    public void Grow(int amount = 1)
     {
-        snakePositions.Clear();
-
-        snakePositions.Add(startPosition);
-        snakePositions.Add(startPosition + Vector2Int.left);
-        snakePositions.Add(startPosition + Vector2Int.left * 2);
-
-        foreach (GameObject obj in snakeObjects)
-        {
-            Destroy(obj);
-        }
-
-        snakeObjects.Clear();
-
-        for (int i = 1; i < snakePositions.Count; i++)
-        {
-            GameObject segment =
-                Instantiate(
-                    bodyPrefab,
-                    Board.Instance.GridToWorld(snakePositions[i]),
-                    Quaternion.identity
-                );
-
-            snakeObjects.Add(segment);
-        }
-
-        headTransform.position =
-            Board.Instance.GridToWorld(snakePositions[0]);
+        pendingGrowth += Mathf.Max(0, amount);
     }
 
-    public void Grow()
+    public void SpeedUp()
     {
-        Vector2Int tail = snakePositions[snakePositions.Count - 1];
-
-        snakePositions.Add(tail);
-
-        GameObject segment =
-            Instantiate(
-                bodyPrefab,
-                Board.Instance.GridToWorld(tail),
-                Quaternion.identity
-            );
-
-        snakeObjects.Add(segment);
-    }
-
-    private void UpdateVisuals()
-    {
-        headTransform.position =
-            Board.Instance.GridToWorld(snakePositions[0]);
-
-        UpdateHeadSprite();
-
-        for (int i = 1; i < snakePositions.Count; i++)
-        {
-            Vector2Int curr = snakePositions[i];
-
-            GameObject obj = snakeObjects[i - 1];
-            SpriteRenderer sr = obj.GetComponent<SpriteRenderer>();
-
-            obj.transform.position =
-                Board.Instance.GridToWorld(curr);
-
-            if (i == snakePositions.Count - 1)
-            {
-                Vector2Int dir = snakePositions[i - 1] - curr;
-                UpdateTailSprite(sr, dir);
-                continue;
-            }
-
-            Vector2Int prev = snakePositions[i - 1];
-            Vector2Int next = snakePositions[i + 1];
-
-            UpdateBodySprite(sr, curr - prev, curr - next);
-        }
-    }
-
-    private void UpdateHeadSprite()
-    {
-        SpriteRenderer sr = headTransform.GetComponent<SpriteRenderer>();
-
-        if (direction == Vector2Int.up)
-            sr.sprite = snakeSprites.headUp;
-        else if (direction == Vector2Int.down)
-            sr.sprite = snakeSprites.headDown;
-        else if (direction == Vector2Int.left)
-            sr.sprite = snakeSprites.headLeft;
-        else if (direction == Vector2Int.right)
-            sr.sprite = snakeSprites.headRight;
-    }
-
-    private void UpdateBodySprite(SpriteRenderer sr, Vector2Int fromPrev, Vector2Int toNext)
-    {
-        if (fromPrev.x == toNext.x)
-        {
-            sr.sprite = snakeSprites.bodyVertical;
-            return;
-        }
-
-        if (fromPrev.y == toNext.y)
-        {
-            sr.sprite = snakeSprites.bodyHorizontal;
-            return;
-        }
-
-        if (fromPrev == Vector2Int.up && toNext == Vector2Int.right ||
-            fromPrev == Vector2Int.right && toNext == Vector2Int.up)
-        {
-            sr.sprite = snakeSprites.cornerTopRight;
-            return;
-        }
-
-        if (fromPrev == Vector2Int.up && toNext == Vector2Int.left ||
-            fromPrev == Vector2Int.left && toNext == Vector2Int.up)
-        {
-            sr.sprite = snakeSprites.cornerTopLeft;
-            return;
-        }
-
-        if (fromPrev == Vector2Int.down && toNext == Vector2Int.right ||
-            fromPrev == Vector2Int.right && toNext == Vector2Int.down)
-        {
-            sr.sprite = snakeSprites.cornerBottomRight;
-            return;
-        }
-
-        if (fromPrev == Vector2Int.down && toNext == Vector2Int.left ||
-            fromPrev == Vector2Int.left && toNext == Vector2Int.down)
-        {
-            sr.sprite = snakeSprites.cornerBottomLeft;
-            return;
-        }
-    }
-
-    private void UpdateTailSprite(SpriteRenderer sr, Vector2Int dir)
-    {
-        if (dir == Vector2Int.up)
-            sr.sprite = snakeSprites.tailDown;
-        else if (dir == Vector2Int.down)
-            sr.sprite = snakeSprites.tailUp;
-        else if (dir == Vector2Int.left)
-            sr.sprite = snakeSprites.tailRight;
-        else if (dir == Vector2Int.right)
-            sr.sprite = snakeSprites.tailLeft;
-    }
-
-    public Vector2Int GetHeadPosition()
-    {
-        return snakePositions[0];
-    }
-
-    public List<Vector2Int> GetSnakePositions()
-    {
-        return snakePositions;
+        moveDelay = Mathf.Max(minMoveDelay, moveDelay - speedUpPerFood);
     }
 
     public void ResetSnake()
     {
-        isDead = false;
+        Board board = Board.Instance;
 
+        IsDead = false;
+        Running = false;
+        Ghost = false;
+        SpeedFactor = 1f;
         direction = Vector2Int.right;
-        nextDirection = Vector2Int.right;
+        turnQueue.Clear();
+        moveTimer = 0f;
+        moveDelay = startMoveDelay;
+        pendingGrowth = 0;
 
-        CreateSnake();
+        int length = Mathf.Clamp(startLength, 2, board.width - 2);
+        Vector2Int head = new Vector2Int(
+            Mathf.Clamp(board.width / 2, length, board.width - 2),
+            board.height / 2);
+
+        cells.Clear();
+        for (int i = 0; i < length; i++)
+            cells.Add(head - direction * i);
+
+        // Pretend the snake just stepped, so the first frame draws it mid-glide.
+        tailFrom = cells[cells.Count - 1] - direction;
     }
 
-    public void ForceGameOver()
+    public Vector2Int GetHeadPosition() => cells[0];
+
+    /// <summary>The cell the snake will enter next (ignoring walls).</summary>
+    public Vector2Int NextCell()
     {
-        GameOver();
+        Vector2Int dir = turnQueue.Count > 0 ? turnQueue[0] : direction;
+        return cells[0] + dir;
     }
 
-    public bool IsDead()
+    public bool Occupies(Vector2Int cell)
     {
-        return isDead;
-    }
+        for (int i = 0; i < cells.Count; i++)
+            if (cells[i] == cell) return true;
 
+        return false;
+    }
 }
