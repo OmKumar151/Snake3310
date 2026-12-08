@@ -42,6 +42,8 @@ public static class SaveData
     private const string ModeKey = "mode";
     private const string AvatarKey = "profile_avatar";
     private const string ModifiedKey = "save_modified";
+    private const string DailyStreakKey = "daily_streak";
+    private const string DailyLastKey = "daily_last_day";
 
     // ---------------- PROGRESS ----------------
 
@@ -85,6 +87,22 @@ public static class SaveData
     {
         get => (GameMode)PlayerPrefs.GetInt(ModeKey, 0);
         set { PlayerPrefs.SetInt(ModeKey, (int)value); Touch(); }
+    }
+
+    // ---------------- DAILY REWARD ----------------
+
+    /// <summary>Days claimed in the current 7-day run (0-7). See <see cref="DailyReward"/>.</summary>
+    public static int DailyStreak
+    {
+        get => PlayerPrefs.GetInt(DailyStreakKey, 0);
+        set { PlayerPrefs.SetInt(DailyStreakKey, value); Touch(); PlayerPrefs.Save(); }
+    }
+
+    /// <summary>Local day number of the last claim; 0 = never claimed.</summary>
+    public static int DailyLastDay
+    {
+        get => PlayerPrefs.GetInt(DailyLastKey, 0);
+        set { PlayerPrefs.SetInt(DailyLastKey, value); Touch(); PlayerPrefs.Save(); }
     }
 
     // ---------------- SKINS ----------------
@@ -190,7 +208,7 @@ public static class SaveData
     private static readonly string[] IntKeys =
     {
         CoinsKey, SoundKey, MusicKey, VibrationKey, ControlsKey, SensitivityKey,
-        GamesPlayedKey, ModeKey, "best_" + GameMode.Classic, "best_" + GameMode.NoWalls
+        GamesPlayedKey, ModeKey, DailyStreakKey, DailyLastKey, "best_" + GameMode.Classic, "best_" + GameMode.NoWalls
     };
 
     private static readonly string[] StringKeys = { SkinKey, UnlockedKey, AvatarKey };

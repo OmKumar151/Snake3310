@@ -26,9 +26,9 @@ public class SnakeView : MonoBehaviour
     public Sprite eyesDead;
 
     [Header("Shape (world units)")]
-    public float bodyWidth = 0.66f;
-    [Range(0.1f, 1f)] public float tailWidthRatio = 0.45f;
-    public float headSize = 0.92f;
+    public float bodyWidth = 0.72f;
+    [Range(0.1f, 1f)] public float tailWidthRatio = 0.7f;
+    public float headSize = 1.15f;
 
     [Header("Motion")]
     [Tooltip("How quickly the head turns to face a new direction.")]
@@ -185,8 +185,9 @@ public class SnakeView : MonoBehaviour
 
     private float WidthAt(float u)
     {
-        // Full width for most of the body, tapering over the last ~40%.
-        float taper = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.55f, 1f, u));
+        // Full, round body for most of its length; only the tip of the tail
+        // narrows a little, so the snake reads plump rather than pointy.
+        float taper = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.7f, 1f, u));
         return bodyWidth * Mathf.Lerp(1f, tailWidthRatio, taper);
     }
 

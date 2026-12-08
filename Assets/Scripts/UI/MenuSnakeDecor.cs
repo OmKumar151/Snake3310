@@ -8,7 +8,10 @@ using UnityEngine;
 public class MenuSnakeDecor : MonoBehaviour
 {
     public float width = 2.1f;
-    public float height = 0.9f;
+    public float height = 1.3f;
+    [Tooltip("Body and head size relative to the in-game snake. Smaller leaves the loop " +
+             "room to read as round curves instead of a squashed blob.")]
+    public float size = 0.6f;
     public float speed = 0.8f;
     public int points = 26;
     public float spacing = 0.085f;
@@ -28,6 +31,8 @@ public class MenuSnakeDecor : MonoBehaviour
     private void Awake()
     {
         view = GetComponent<SnakeView>();
+        view.bodyWidth *= size;
+        view.headSize *= size;
         baseWidth = width;
         baseHeight = height;
     }
@@ -38,9 +43,13 @@ public class MenuSnakeDecor : MonoBehaviour
         Camera cam = Camera.main;
         if (area == null || cam == null) return;
 
+        // The Game view can briefly have zero size (first frame, hidden or minimised
+        // tab). Converting points with an empty camera rect logs "Screen position out
+        // of view frustum", so wait for a real screen and fit then.
+        if (cam.pixelWidth <= 0 || cam.pixelHeight <= 0) return;
+
         var screen = new Vector2Int(Screen.width, Screen.height);
         if (screen == fittedScreen) return;
-        fittedScreen = screen;
         Canvas.ForceUpdateCanvases();
 
         var corners = new Vector3[4];
@@ -51,6 +60,11 @@ public class MenuSnakeDecor : MonoBehaviour
         float depth = Mathf.Abs(cam.transform.position.z - transform.position.z);
         Vector2 p0 = RectTransformUtility.WorldToScreenPoint(uiCam, corners[0]);
         Vector2 p1 = RectTransformUtility.WorldToScreenPoint(uiCam, corners[2]);
+
+        // Layout not built yet: try again next frame rather than keep a bad fit.
+        if (p1.x - p0.x < 1f || p1.y - p0.y < 1f) return;
+        fittedScreen = screen;
+
         Vector3 min = cam.ScreenToWorldPoint(new Vector3(p0.x, p0.y, depth));
         Vector3 max = cam.ScreenToWorldPoint(new Vector3(p1.x, p1.y, depth));
 

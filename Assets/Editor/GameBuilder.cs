@@ -118,6 +118,23 @@ public static class GameBuilder
         Debug.Log("Snake3310: coins = " + SaveData.Coins);
     }
 
+    [MenuItem("Snake3310/Testing/Daily Reward - Pretend A Day Passed", priority = 42)]
+    private static void DailyNextDay()
+    {
+        // Moving the last claim one day back makes today the next day of the run.
+        if (SaveData.DailyLastDay > 0) SaveData.DailyLastDay -= 1;
+        Debug.Log($"Snake3310: daily streak {SaveData.DailyStreak}, can claim: {DailyReward.CanClaim} " +
+                  "(reopen the popup or replay the menu to see it)");
+    }
+
+    [MenuItem("Snake3310/Testing/Daily Reward - Reset Streak", priority = 43)]
+    private static void DailyReset()
+    {
+        SaveData.DailyStreak = 0;
+        SaveData.DailyLastDay = 0;
+        Debug.Log("Snake3310: daily reward reset to day 1");
+    }
+
     [MenuItem("Snake3310/Testing/Clear Save Data", priority = 41)]
     private static void ClearSave()
     {
@@ -678,6 +695,11 @@ public static class GameBuilder
             Theme.Surface, Theme.Text, TopRight, new Vector2(-40, -40), 130);
         ui.helpButton = RoundButton(main, "HelpButton", S("Icons/icon_help.png"),
             Theme.Surface, Theme.Text, TopRight, new Vector2(-190, -40), 130);
+        ui.dailyButton = RoundButton(main, "DailyButton", S("Icons/icon_gift.png"),
+            Theme.Surface, Theme.Yellow, TopRight, new Vector2(-340, -40), 130);
+        Image dailyDot = Img(ui.dailyButton.transform, "Dot", S("UI/ui_circle.png"), Theme.Coral, sliced: false);
+        Place(dailyDot.rectTransform, TopRight, new Vector2(4, 4), new Vector2(40, 40));
+        ui.dailyDot = dailyDot.gameObject;
 
         Image logo = Img(main, "Logo", S("UI/logo.png"), Color.white, sliced: false);
         logo.preserveAspect = true;
@@ -696,8 +718,8 @@ public static class GameBuilder
         RectTransform snakeArea = Rect("SnakeArea", main);
         snakeArea.anchorMin = Vector2.zero;
         snakeArea.anchorMax = Vector2.one;
-        snakeArea.offsetMin = new Vector2(70, 890);
-        snakeArea.offsetMax = new Vector2(-70, -700);
+        snakeArea.offsetMin = new Vector2(70, 870);
+        snakeArea.offsetMax = new Vector2(-70, -655);
 
         // Mode picker
         RectTransform modeCard = Card(main, "ModeCard", Bottom, new Vector2(0, 630), new Vector2(900, 220));
@@ -729,6 +751,7 @@ public static class GameBuilder
         ui.helpPanel = BuildHelpPopup(canvasRoot, config, closeButtons);
         ui.quitPanel = BuildQuitPopup(canvasRoot, out ui.quitYesButton, out ui.quitNoButton);
         ui.profilePanel = BuildProfilePopup(canvasRoot, config, ui, closeButtons);
+        ui.dailyPanel = BuildDailyPopup(canvasRoot, closeButtons);
 
         ui.closeButtons = closeButtons.ToArray();
         ui.decor = decor;
@@ -1002,6 +1025,82 @@ public static class GameBuilder
         yes = PillButton(card, "YesButton", "QUIT", null, Theme.Coral, Theme.Ink,
             Bottom, new Vector2(185, 50), new Vector2(330, 140), 52);
         return panel;
+    }
+
+    /// <summary>
+    /// Daily reward: days 1-6 in a 3x2 grid, a wide day-7 tile, and a claim button.
+    /// Colours and texts are set at runtime by <see cref="DailyRewardUI"/>.
+    /// </summary>
+    private static UIPanel BuildDailyPopup(RectTransform canvasRoot, List<Button> closeButtons)
+    {
+        UIPanel panel = Popup(canvasRoot, "DailyPopup", new Vector2(940, 1300), out RectTransform card);
+        Title(card, "DAILY REWARD");
+        closeButtons.Add(CloseButton(card));
+        var ui = panel.gameObject.AddComponent<DailyRewardUI>();
+
+        ui.subtitleText = Txt(card, "Subtitle", "Come back every day for bigger rewards!", 38, Theme.TextDim, false);
+        Place(ui.subtitleText.rectTransform, Top, new Vector2(0, -165), new Vector2(840, 60));
+
+        const float tile = 250f, gap = 30f, top = -260f;
+        var tiles = new List<DailyRewardUI.DayTile>();
+        for (int i = 0; i < DailyReward.Days - 1; i++)
+        {
+            int col = i % 3, row = i / 3;
+            var pos = new Vector2((col - 1) * (tile + gap), top - row * (tile + gap) - tile * 0.5f);
+            tiles.Add(DayTile(card, i, pos, new Vector2(tile, tile), false));
+        }
+        float y7 = top - 2 * (tile + gap) - 100f;
+        tiles.Add(DayTile(card, DailyReward.Days - 1, new Vector2(0, y7), new Vector2(3 * tile + 2 * gap, 200), true));
+        ui.tiles = tiles.ToArray();
+
+        ui.claimButton = PillButton(card, "ClaimButton", "CLAIM", S("Icons/icon_coin.png"),
+            Theme.Mint, Theme.Ink, Bottom, new Vector2(0, 50), new Vector2(640, 150), 60);
+        ui.claimButton.transform.Find("Row/Icon").GetComponent<Image>().color = Color.white;
+        ui.claimText = ui.claimButton.transform.Find("Row/Label").GetComponent<TMP_Text>();
+        return panel;
+    }
+
+    private static DailyRewardUI.DayTile DayTile(RectTransform card, int index, Vector2 pos, Vector2 size, bool wide)
+    {
+        RectTransform rt = Rect("Day " + (index + 1), card);
+        Place(rt, Top, Vector2.zero, size);
+        rt.pivot = Center;
+        rt.anchoredPosition = pos;
+
+        var t = new DailyRewardUI.DayTile { root = rt };
+        t.background = Img(rt, "Background", S("UI/ui_panel.png"), Theme.SurfaceLight, sliced: true);
+        t.background.rectTransform.Fill();
+        t.background.pixelsPerUnitMultiplier = 1.6f;
+
+        float coin = wide ? 110f : 90f;
+        t.dayText = Txt(rt, "Day", "DAY " + (index + 1), wide ? 52 : 40, Theme.Text, true);
+        t.amountText = Txt(rt, "Amount", DailyReward.Coins[index].ToString(), wide ? 64 : 48, Theme.Yellow, true);
+        Image icon = Img(rt, "Coin", S("Icons/icon_coin.png"), Color.white, sliced: false);
+
+        if (wide)
+        {
+            // Big final day: label on the left, coin and amount on the right.
+            Place(t.dayText.rectTransform, Left, new Vector2(50, 0), new Vector2(300, 80));
+            t.dayText.alignment = TextAlignmentOptions.MidlineLeft;
+            Place(icon.rectTransform, Right, new Vector2(-260, 0), new Vector2(coin, coin));
+            Place(t.amountText.rectTransform, Right, new Vector2(-50, 0), new Vector2(200, 90));
+            t.amountText.alignment = TextAlignmentOptions.MidlineRight;
+        }
+        else
+        {
+            Place(t.dayText.rectTransform, Top, new Vector2(0, -18), new Vector2(size.x, 56));
+            Place(icon.rectTransform, Center, new Vector2(0, 4), new Vector2(coin, coin));
+            Place(t.amountText.rectTransform, Bottom, new Vector2(0, 14), new Vector2(size.x, 64));
+        }
+
+        // Collected: a mint badge with a tick over the corner.
+        Image check = Img(rt, "Check", S("UI/ui_circle.png"), Theme.Mint, sliced: false);
+        Place(check.rectTransform, TopRight, new Vector2(10, 10), new Vector2(76, 76));
+        Image tick = Img(check.transform, "Tick", S("Icons/icon_check.png"), Theme.Ink, sliced: false);
+        Place(tick.rectTransform, Center, Vector2.zero, new Vector2(48, 48));
+        t.check = check.gameObject;
+        check.gameObject.SetActive(false);
+        return t;
     }
 
     /// <summary>
@@ -1404,6 +1503,10 @@ public static class GameBuilder
         var le = go.AddComponent<LayoutElement>();
         le.preferredWidth = le.minWidth = w;
         le.preferredHeight = le.minHeight = h;
+        // Rows only drive width, so set the height too; otherwise the icon keeps
+        // the default 100-unit height and is squashed into a tall oval.
+        ((RectTransform)go.transform).sizeDelta = new Vector2(w, h);
+        if (go.TryGetComponent(out Image img)) img.preserveAspect = true;
     }
 
     private static Image Img(Transform parent, string name, Sprite sprite, Color color, bool sliced)

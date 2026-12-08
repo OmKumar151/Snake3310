@@ -46,6 +46,12 @@ public class MenuUI : MonoBehaviour
     [Tooltip("Per tile: a skin id, or \"google\" for the Google Play profile picture.")]
     public string[] avatarIds = new string[0];
 
+    [Header("Daily reward")]
+    public UIPanel dailyPanel;
+    public Button dailyButton;
+    [Tooltip("Red dot on the daily button, shown while a reward is waiting.")]
+    public GameObject dailyDot;
+
     [Header("Popups")]
     public Button[] closeButtons;
     public Button quitYesButton;
@@ -57,6 +63,9 @@ public class MenuUI : MonoBehaviour
     public RectTransform logo;
 
     private GameMode mode;
+
+    // Auto-open the daily popup only once per app launch, not on every return to the menu.
+    private static bool dailyShownThisRun;
 
     private void Start()
     {
@@ -73,6 +82,7 @@ public class MenuUI : MonoBehaviour
         quitNoButton.onClick.AddListener(CloseAll);
         profileButton.onClick.AddListener(() => Open(profilePanel));
         signInButton.onClick.AddListener(SignIn);
+        dailyButton.onClick.AddListener(() => Open(dailyPanel));
 
         for (int i = 0; i < avatarButtons.Length && i < avatarIds.Length; i++)
         {
@@ -94,6 +104,7 @@ public class MenuUI : MonoBehaviour
         SaveData.CoinsChanged += RefreshCoins;
         SaveData.AvatarChanged += RefreshProfile;
         Services.AccountChanged += RefreshProfile;
+        DailyReward.Claimed += RefreshDaily;
 
         mainPanel.Show(true);
         skinsPanel.Hide(true);
@@ -101,14 +112,22 @@ public class MenuUI : MonoBehaviour
         helpPanel.Hide(true);
         quitPanel.Hide(true);
         profilePanel.Hide(true);
+        dailyPanel.Hide(true);
 
         RefreshCoins();
         RefreshMode();
         RefreshProfile();
+        RefreshDaily();
 
-        // First launch: show how to play.
+        // First launch: show how to play. After that, greet a returning player
+        // with their daily reward (once per menu visit, while it is unclaimed).
         if (SaveData.GamesPlayed == 0)
             Open(helpPanel);
+        else if (DailyReward.CanClaim && !dailyShownThisRun)
+        {
+            dailyShownThisRun = true;
+            Open(dailyPanel);
+        }
     }
 
     private void OnDestroy()
@@ -116,6 +135,7 @@ public class MenuUI : MonoBehaviour
         SaveData.CoinsChanged -= RefreshCoins;
         SaveData.AvatarChanged -= RefreshProfile;
         Services.AccountChanged -= RefreshProfile;
+        DailyReward.Claimed -= RefreshDaily;
     }
 
     private void Update()
@@ -126,6 +146,10 @@ public class MenuUI : MonoBehaviour
             else if (quitButton.gameObject.activeSelf) Open(quitPanel);
         }
 
+        // A new day can start while the menu is open.
+        if (dailyDot != null && !dailyDot.activeSelf && DailyReward.CanClaim)
+            dailyDot.SetActive(true);
+
         if (logo != null)
         {
             float s = 1f + 0.02f * Mathf.Sin(Time.unscaledTime * 2f);
@@ -135,7 +159,7 @@ public class MenuUI : MonoBehaviour
 
     private bool AnyPopupOpen() =>
         skinsPanel.IsShown || settingsPanel.IsShown || helpPanel.IsShown || quitPanel.IsShown ||
-        profilePanel.IsShown;
+        profilePanel.IsShown || dailyPanel.IsShown;
 
     private void Open(UIPanel panel)
     {
@@ -151,6 +175,7 @@ public class MenuUI : MonoBehaviour
         if (helpPanel.IsShown) helpPanel.Hide();
         if (quitPanel.IsShown) quitPanel.Hide();
         if (profilePanel.IsShown) profilePanel.Hide();
+        if (dailyPanel.IsShown) dailyPanel.Hide();
     }
 
     private void ChangeMode(int delta)
@@ -176,6 +201,11 @@ public class MenuUI : MonoBehaviour
         }
 
         bestText.text = "BEST  " + SaveData.GetBest(mode);
+    }
+
+    private void RefreshDaily()
+    {
+        if (dailyDot != null) dailyDot.SetActive(DailyReward.CanClaim);
     }
 
     private void RefreshCoins()

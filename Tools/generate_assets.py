@@ -514,6 +514,17 @@ def ic_star(c, cx, cy, k, col):
     star(c, cx, cy + 2 * k, 34 * k, col, points=5, inner=0.48)
 
 
+def ic_gift(c, cx, cy, k, col):  # daily reward: a wrapped present
+    hole = (0, 0, 0, 0)
+    c.rrect(cx - 30 * k, cy - 8 * k, cx + 30 * k, cy + 32 * k, 5 * k, col)   # box
+    c.rrect(cx - 35 * k, cy - 22 * k, cx + 35 * k, cy - 6 * k, 4 * k, col)   # lid
+    c.d.rectangle(c.box(cx - 35 * k, cy - 8 * k, cx + 35 * k, cy - 3 * k), fill=hole)  # gap under lid
+    c.d.rectangle(c.box(cx - 4 * k, cy - 22 * k, cx + 4 * k, cy + 32 * k), fill=hole)  # ribbon gap
+    for sx in (-1, 1):  # bow loops
+        c.d.ellipse(c.box(cx + sx * 6 * k - 13 * k, cy - 40 * k, cx + sx * 6 * k + 13 * k, cy - 24 * k),
+                    outline=col, width=int(6 * k * SS))
+
+
 def ic_swipe(c, cx, cy, k, col):  # hand-free swipe hint: arrows left/right
     c.line([(cx - 30 * k, cy), (cx + 30 * k, cy)], 8 * k, col)
     c.line([(cx - 14 * k, cy - 16 * k), (cx - 32 * k, cy), (cx - 14 * k, cy + 16 * k)], 8 * k, col)
@@ -740,7 +751,7 @@ def main():
         "music": ic_music, "vibrate": ic_vibrate, "back": ic_back, "close": ic_close,
         "arrow": ic_arrow, "chevron": ic_chevron, "trophy": ic_trophy, "lock": ic_lock,
         "check": ic_check, "help": ic_help, "skins": ic_palette, "quit": ic_power,
-        "star": ic_star, "swipe": ic_swipe, "dpad": ic_dpad,
+        "star": ic_star, "swipe": ic_swipe, "dpad": ic_dpad, "gift": ic_gift,
         "ghost": ic_ghost, "clock": ic_clock, "magnet": ic_magnet, "x2": ic_x2,
     }
     for name, fn in icons.items():
