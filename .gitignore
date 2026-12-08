@@ -33,3 +33,6 @@ ExportedObj/
 *.VC.db
 
 sysinfo.txt
+# Written by the Performance Testing package during builds
+/[Aa]ssets/[Rr]esources/PerformanceTestRun*.json
+/[Aa]ssets/[Rr]esources/PerformanceTestRun*.json.meta
