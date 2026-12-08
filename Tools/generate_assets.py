@@ -574,10 +574,11 @@ def logo():
     c.circle(hx - 16, hy - 10, 4, INK)
     c.circle(hx - 14, hy + 10, 8, WHITE)
     c.circle(hx - 16, hy + 10, 4, INK)
-    # Wordmark with a drop shadow
-    c.text(W / 2 + 6, 136, "SNAKE", 210, (0, 0, 0, 120))
-    c.text(W / 2, 128, "SNAKE", 210, WHITE)
-    apple_c = Canvas(128)
+    # Wordmark "NOODLE NIGHT" with a drop shadow, "SNAKE GAME" tagline under it
+    c.text(W / 2 + 5, 96, "NOODLE NIGHT", 118, (0, 0, 0, 120))
+    c.text(W / 2, 90, "NOODLE NIGHT", 118, WHITE)
+    c.text(W / 2 + 3, 196, "SNAKE  GAME", 64, (0, 0, 0, 110))
+    c.text(W / 2, 193, "SNAKE  GAME", 64, MINT)
     c.save("UI/logo.png")
 
 

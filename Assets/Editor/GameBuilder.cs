@@ -33,6 +33,12 @@ public static class GameBuilder
     private const string PrefabDir = "Assets/Prefabs";
     private const string PickupDir = "Assets/Prefabs/Pickups";
     private const string ServicesPath = "Assets/Prefabs/Services.prefab";
+    /// <summary>
+    /// App name under the phone's icon. Kept short so launchers don't cut it off;
+    /// the full store title "Noodle Night: Snake Game" is set in the Play Console.
+    /// </summary>
+    public const string GameTitle = "Noodle Night";
+
     public const string MenuScenePath = "Assets/Scenes/MainMenu.unity";
     public const string GameScenePath = "Assets/Scenes/Game.unity";
 
@@ -463,6 +469,8 @@ public static class GameBuilder
             new EditorBuildSettingsScene(GameScenePath, true),
         };
 
+        PlayerSettings.productName = GameTitle;
+
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.Portrait;
         PlayerSettings.allowedAutorotateToLandscapeLeft = false;
         PlayerSettings.allowedAutorotateToLandscapeRight = false;
@@ -814,6 +822,10 @@ public static class GameBuilder
         shop.content = content;
         foreach (SkinData skin in config.skins)
             BuildSkinCard(content, skin);
+
+        // Saved hidden like the popups, so the scene opens on the main screen
+        // (this full-screen panel would otherwise cover it in the editor).
+        screen.gameObject.SetActive(false);
         return panel;
     }
 
@@ -898,7 +910,7 @@ public static class GameBuilder
         settings.controls = Segmented(SettingRow(card, "Controls", y), "Controls", 420, "SWIPE", "D-PAD"); y -= step;
         settings.sensitivity = Segmented(SettingRow(card, "Swipe Feel", y), "Sensitivity", 460, "LOW", "MED", "HIGH");
 
-        TMP_Text footer = Txt(card, "Version", "SNAKE3310  v" + Application.version, 34, Theme.TextDim, false);
+        TMP_Text footer = Txt(card, "Version", "NOODLE NIGHT  v" + Application.version, 34, Theme.TextDim, false);
         Place(footer.rectTransform, Bottom, new Vector2(0, 50), new Vector2(800, 50));
         return panel;
     }
