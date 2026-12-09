@@ -714,20 +714,23 @@ public static class GameBuilder
         Place(logo.rectTransform, Top, new Vector2(0, -230), new Vector2(900, 316));
         logo.rectTransform.pivot = Center;
         logo.rectTransform.anchoredPosition = new Vector2(0, -230 - 158);
+        AtHeight(logo.rectTransform, 230 + 158);
         ui.logo = logo.rectTransform;
 
         RectTransform bestRow = Row(main, "BestRow", Top, new Vector2(0, -600), new Vector2(700, 80));
         Image trophy = Img(bestRow, "Trophy", S("Icons/icon_trophy.png"), Theme.Yellow, sliced: false);
         Layout(trophy.gameObject, 64, 64);
         ui.bestText = Txt(bestRow, "BestText", "BEST  0", 52, Theme.Yellow, true);
+        AtHeight(bestRow, 640);
 
         // Free space for the decorative snake, between the BEST row and the mode
         // card. MenuSnakeDecor keeps the snake inside it on every screen shape.
         RectTransform snakeArea = Rect("SnakeArea", main);
-        snakeArea.anchorMin = Vector2.zero;
-        snakeArea.anchorMax = Vector2.one;
-        snakeArea.offsetMin = new Vector2(70, 870);
-        snakeArea.offsetMax = new Vector2(-70, -655);
+        // Anchored as a share of the height so it grows with tall screens.
+        snakeArea.anchorMin = new Vector2(0f, 870f / DesignHeight);
+        snakeArea.anchorMax = new Vector2(1f, 1f - 655f / DesignHeight);
+        snakeArea.offsetMin = new Vector2(70, 0);
+        snakeArea.offsetMax = new Vector2(-70, 0);
 
         // Mode picker
         RectTransform modeCard = Card(main, "ModeCard", Bottom, new Vector2(0, 630), new Vector2(900, 220));
@@ -740,14 +743,18 @@ public static class GameBuilder
         Place(ui.modeNameText.rectTransform, Center, new Vector2(0, 32), new Vector2(560, 90));
         ui.modeDescText = Txt(modeCard, "ModeDesc", "Walls are deadly", 40, Theme.TextDim, false);
         Place(ui.modeDescText.rectTransform, Center, new Vector2(0, -44), new Vector2(560, 60));
+        AtHeight(modeCard, DesignHeight - 740);
 
         ui.playButton = PillButton(main, "PlayButton", "PLAY", S("Icons/icon_play.png"),
             Theme.Mint, Theme.Ink, Bottom, new Vector2(0, 380), new Vector2(640, 200), 88);
+        AtHeight((RectTransform)ui.playButton.transform, DesignHeight - 480);
 
         ui.skinsButton = PillButton(main, "SkinsButton", "SKINS", S("Icons/icon_skins.png"),
             Theme.Purple, Theme.Text, Bottom, new Vector2(-90, 170), new Vector2(460, 160), 60);
         ui.quitButton = RoundButton(main, "QuitButton", S("Icons/icon_quit.png"),
             Theme.Surface, Theme.Coral, Bottom, new Vector2(250, 170), 160);
+        AtHeight((RectTransform)ui.skinsButton.transform, DesignHeight - 250);
+        AtHeight((RectTransform)ui.quitButton.transform, DesignHeight - 250);
         decor.area = snakeArea;
 
         // ---------- Popups ----------
@@ -1503,6 +1510,25 @@ public static class GameBuilder
 
     private static void Fill(this RectTransform rt) => Stretch(rt);
 
+    private const float DesignHeight = 1920f;
+
+    /// <summary>
+    /// Re-anchors an element so its centre sits at the same share of the screen
+    /// height as it does on the 1080x1920 design (<paramref name="fromTop"/> is
+    /// the centre's distance from the top there). On taller screens the menu
+    /// then spreads out evenly instead of leaving one big empty gap.
+    /// The x anchor and position are kept.
+    /// </summary>
+    private static void AtHeight(RectTransform rt, float fromTop)
+    {
+        float y = 1f - fromTop / DesignHeight;
+        float x = rt.anchorMin.x;
+        float px = rt.anchoredPosition.x;
+        rt.anchorMin = rt.anchorMax = new Vector2(x, y);
+        rt.pivot = new Vector2(rt.pivot.x, 0.5f);
+        rt.anchoredPosition = new Vector2(px, 0f);
+    }
+
     private static void Place(RectTransform rt, Vector2 anchor, Vector2 position, Vector2 size)
     {
         rt.anchorMin = rt.anchorMax = rt.pivot = anchor;
@@ -1668,7 +1694,13 @@ public static class GameBuilder
         overlay.raycastTarget = true; // block taps to whatever is behind
 
         RectTransform safe = SafeArea(root);
-        card = Card(safe, "Card", Center, Vector2.zero, cardSize);
+        // The holder shrinks the card evenly if the screen is ever too small for
+        // it (short phones, split-screen, big notches). The card itself keeps its
+        // scale free for UIPanel's pop-in animation.
+        RectTransform fit = Rect("Fit", safe);
+        Place(fit, Center, Vector2.zero, cardSize);
+        fit.gameObject.AddComponent<FitInParent>();
+        card = Card(fit, "Card", Center, Vector2.zero, cardSize);
 
         var panel = root.gameObject.AddComponent<UIPanel>();
         panel.content = card;

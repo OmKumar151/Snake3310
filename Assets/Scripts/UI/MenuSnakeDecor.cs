@@ -1,29 +1,35 @@
 using UnityEngine;
 
 /// <summary>
-/// The snake that slithers around the main menu in a figure-eight, wearing
-/// the equipped skin. Drives a <see cref="SnakeView"/> with a free-form path.
+/// The snake that circles the main menu on an oval loop, wearing the equipped
+/// skin. Drives a <see cref="SnakeView"/> with a free-form path.
+/// The loop never crosses itself and the snake only covers part of it, so the
+/// head never runs over the body. When space is tight the whole snake (loop,
+/// body and head) shrinks evenly instead of the loop being squashed flat.
 /// </summary>
 [RequireComponent(typeof(SnakeView))]
 public class MenuSnakeDecor : MonoBehaviour
 {
-    public float width = 2.1f;
-    public float height = 1.3f;
-    [Tooltip("Body and head size relative to the in-game snake. Smaller leaves the loop " +
-             "room to read as round curves instead of a squashed blob.")]
+    [Tooltip("Half width of the oval loop, in world units, before fitting.")]
+    public float width = 1.8f;
+    [Tooltip("Half height of the oval loop, in world units, before fitting.")]
+    public float height = 1.0f;
+    [Tooltip("Body and head size relative to the in-game snake.")]
     public float size = 0.6f;
     public float speed = 0.8f;
     public int points = 26;
+    [Tooltip("Path spacing between body points (radians). points x spacing must stay well " +
+             "under 2*PI (one lap) so the head never reaches the tail.")]
     public float spacing = 0.085f;
 
     [Tooltip("Free space in the menu layout (a RectTransform between the BEST row and the " +
-             "mode card). The snake is centred in it and its loop is shrunk to fit inside, " +
-             "so it never slides under the menu on any screen shape. Empty = fixed size.")]
+             "mode card). The snake is centred in it and scaled to fit inside, so it never " +
+             "slides under the menu on any screen shape. Empty = fixed size.")]
     public RectTransform area;
 
     private SnakeView view;
     private float phase;
-    private float baseWidth, baseHeight;
+    private float baseWidth, baseHeight, baseBody, baseHead;
     private Vector2Int fittedScreen;
 
     public SnakeView View => view;
@@ -31,13 +37,22 @@ public class MenuSnakeDecor : MonoBehaviour
     private void Awake()
     {
         view = GetComponent<SnakeView>();
-        view.bodyWidth *= size;
-        view.headSize *= size;
         baseWidth = width;
         baseHeight = height;
+        baseBody = view.bodyWidth * size;
+        baseHead = view.headSize * size;
+        ApplyScale(1f);
     }
 
-    // Centre on the layout area and fit the figure-eight inside it.
+    private void ApplyScale(float k)
+    {
+        width = baseWidth * k;
+        height = baseHeight * k;
+        view.bodyWidth = baseBody * k;
+        view.headSize = baseHead * k;
+    }
+
+    // Centre on the layout area and scale the whole snake to fit inside it.
     private void FitToArea()
     {
         Camera cam = Camera.main;
@@ -70,10 +85,11 @@ public class MenuSnakeDecor : MonoBehaviour
 
         transform.position = new Vector3((min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f, transform.position.z);
 
-        // Keep the head and body (not just the path) inside the area.
-        float margin = Mathf.Max(view.headSize, view.bodyWidth) * 0.5f;
-        width = Mathf.Clamp((max.x - min.x) * 0.5f - margin, 0.2f, baseWidth);
-        height = Mathf.Clamp((max.y - min.y) * 0.5f - margin, 0.05f, baseHeight);
+        // Room needed at full size: the loop plus half the head (or body) on each side.
+        float margin = Mathf.Max(baseHead, baseBody) * 0.5f;
+        float fitX = (max.x - min.x) * 0.5f / (baseWidth + margin);
+        float fitY = (max.y - min.y) * 0.5f / (baseHeight + margin);
+        ApplyScale(Mathf.Clamp(Mathf.Min(fitX, fitY), 0.2f, 1f));
     }
 
     private void LateUpdate()
@@ -93,11 +109,12 @@ public class MenuSnakeDecor : MonoBehaviour
         view.EndPath(head, dir);
     }
 
+    // An oval, travelled anticlockwise.
     private Vector3 PathAt(float t)
     {
         return transform.position + new Vector3(
-            Mathf.Sin(t) * width,
-            Mathf.Sin(t * 2f) * height,
+            Mathf.Cos(t) * width,
+            Mathf.Sin(t) * height,
             0f);
     }
 }
