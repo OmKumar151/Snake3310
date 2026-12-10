@@ -81,6 +81,7 @@ public static class GameBuilder
 
             EditorUtility.DisplayProgressBar("Snake3310", "Game config...", 0.4f);
             GameConfig config = EnsureConfig(false);
+            ExtrasArtBuilder.Build();
             GameObject services = EnsureServicesPrefab();
             EnsureLoadingScreen(ServicesPath);
 

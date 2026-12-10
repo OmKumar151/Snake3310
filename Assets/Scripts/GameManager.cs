@@ -43,6 +43,21 @@ public class GameManager : MonoBehaviour
     public int CoinsEarned { get; private set; }
     public int FoodsEaten { get; private set; }
 
+    // Levels mode
+    /// <summary>The maze being played (null outside Levels mode).</summary>
+    public Levels.Level CurrentLevel { get; private set; }
+    public int LevelIndex { get; private set; }
+    public bool LevelWon { get; private set; }
+    /// <summary>Stars for this clear (0 if not cleared).</summary>
+    public int Stars { get; private set; }
+    public bool FirstClear { get; private set; }
+    /// <summary>Coins for clearing the level the first time (part of CoinsEarned).</summary>
+    public int LevelReward { get; private set; }
+    /// <summary>Seconds of play this round (pauses and countdowns don't count).</summary>
+    public float RoundTime { get; private set; }
+
+    public bool IsLevels => CurrentLevel != null;
+
     /// <summary>Turns are only buffered while counting down or playing.</summary>
     public bool AcceptsInput => State == GameState.Playing || State == GameState.Countdown;
 
@@ -59,6 +74,8 @@ public class GameManager : MonoBehaviour
     private int countdownValue;
     private float powerUpTimer;
     private bool resuming;
+    private int goldenEaten;
+    private int powerUpsTaken;
 
     private GameConfig Config => GameConfig.Instance;
 
@@ -71,11 +88,17 @@ public class GameManager : MonoBehaviour
         Mode = GameSession.Mode;
         Best = SaveData.GetBest(Mode);
 
-        if (FindFirstObjectByType<SwipeInput>() == null)
+        if (FindAnyObjectByType<SwipeInput>() == null)
             gameObject.AddComponent<SwipeInput>();
 
         if (pickups == null) pickups = GetComponent<PickupManager>();
         if (snakeView == null && snake != null) snakeView = snake.GetComponent<SnakeView>();
+
+        if (Mode == GameMode.Levels)
+        {
+            LevelIndex = Mathf.Clamp(GameSession.Level, 0, Levels.Count - 1);
+            CurrentLevel = Levels.All[LevelIndex];
+        }
     }
 
     private void OnEnable()
@@ -117,6 +140,7 @@ public class GameManager : MonoBehaviour
                 break;
 
             case GameState.Playing:
+                RoundTime += Time.deltaTime;
                 TickPowerUps(Time.deltaTime);
                 TickPowerUpSpawns(Time.deltaTime);
                 break;
@@ -161,12 +185,39 @@ public class GameManager : MonoBehaviour
         FoodsEaten = 0;
         IsNewBest = false;
         BoardCleared = false;
+        LevelWon = false;
+        Stars = 0;
+        FirstClear = false;
+        LevelReward = 0;
+        RoundTime = 0f;
+        goldenEaten = 0;
+        powerUpsTaken = 0;
         ScoreChanged?.Invoke(Score, 0);
 
         ClearPowerUps(silent: true);
         powerUpTimer = UnityEngine.Random.Range(Config.powerUpInterval.x, Config.powerUpInterval.y) * 0.6f;
 
         snake.WrapWalls = Mode == GameMode.NoWalls;
+
+        // Speed from Settings (Relaxed / Normal / Fast); levels get a little faster as they go.
+        SnakeSpeed speed = SnakeSpeed.Current;
+        snake.minMoveDelay = speed.fastest;
+        snake.speedUpPerFood = speed.speedUpPerFood;
+        snake.graceTime = speed.grace;
+        snake.startMoveDelay = speed.start;
+
+        Board board = Board.Instance;
+        if (IsLevels)
+        {
+            snake.startMoveDelay = speed.start * CurrentLevel.startDelay / SnakeSpeed.All[1].start;
+            board.SetWalls(Levels.BuildWalls(CurrentLevel, board.width, board.height,
+                snake.StartHead(board), snake.StartLength(board)));
+        }
+        else
+        {
+            board.SetWalls(null);
+        }
+
         snake.ResetSnake();
         snakeView.ResetVisuals();
 
@@ -287,6 +338,13 @@ public class GameManager : MonoBehaviour
             }
         }
 
+        if (IsLevels && FoodsEaten >= CurrentLevel.goal)
+        {
+            LevelWon = true;
+            EndRound();
+            return;
+        }
+
         if (needFood && !pickups.SpawnFood())
         {
             // No free cell left: the snake fills the board.
@@ -303,6 +361,7 @@ public class GameManager : MonoBehaviour
 
         Score += points;
         FoodsEaten++;
+        if (food.bonus) goldenEaten++;
         ScoreChanged?.Invoke(Score, points);
 
         snake.Grow(food.growth);
@@ -348,18 +407,30 @@ public class GameManager : MonoBehaviour
     {
         snake.Running = false;
 
-        if (Score > Best)
+        if (IsLevels)
+        {
+            // Levels keep stars instead of a best score.
+            if (LevelWon)
+            {
+                Stars = Levels.StarsFor(CurrentLevel, RoundTime);
+                FirstClear = Levels.RecordClear(LevelIndex, Stars);
+                if (FirstClear) LevelReward = CurrentLevel.reward;
+            }
+        }
+        else if (Score > Best)
         {
             Best = Score;
             IsNewBest = Score > 0;
             SaveData.SetBest(Mode, Best);
         }
 
-        CoinsEarned = Score * Config.coinsPerPoint;
+        CoinsEarned = Score * Config.coinsPerPoint + LevelReward;
         if (CoinsEarned > 0) SaveData.AddCoins(CoinsEarned);
 
         SaveData.GamesPlayed++;
         PlayerPrefs.Save();
+
+        Achievements.RecordRound(FoodsEaten, goldenEaten, powerUpsTaken, snake.Length, Score);
 
         SetState(GameState.GameOver);
     }
@@ -380,6 +451,7 @@ public class GameManager : MonoBehaviour
     private void ActivatePowerUp(PowerUpData data, Vector3 pos)
     {
         powerUps[data.type] = data.duration;
+        powerUpsTaken++;
         ApplyPowerUps();
 
         AudioManager.Play(Sfx.PowerUp);

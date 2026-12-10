@@ -25,6 +25,10 @@ public class SnakeController : MonoBehaviour
     [Header("Body")]
     public int startLength = 4;
 
+    [Header("Forgiveness")]
+    [Tooltip("Seconds the snake holds at a wall or its body before crashing, so a late swipe still saves it.")]
+    public float graceTime = 0.25f;
+
     [Header("Input")]
     [Tooltip("How many turns can be buffered ahead of the next step.")]
     public int maxQueuedTurns = 2;
@@ -46,6 +50,9 @@ public class SnakeController : MonoBehaviour
     private float moveTimer;
     private float moveDelay;
     private int pendingGrowth;
+    private bool stalled;
+    private float stallTimer;
+    private bool turnDeferred;
 
     /// <summary>The snake only moves while this is true.</summary>
     public bool Running { get; set; }
@@ -80,6 +87,22 @@ public class SnakeController : MonoBehaviour
         if (!Running || IsDead || cells.Count == 0 || Board.Instance == null)
             return;
 
+        // Waiting at a wall or the body: a swipe now still saves the snake.
+        if (stalled)
+        {
+            stallTimer -= Time.deltaTime;
+            if (TryStep())
+            {
+                stalled = false;
+                moveTimer = 0f;
+            }
+            else if (stallTimer <= 0f)
+            {
+                Die();
+            }
+            return;
+        }
+
         moveTimer += Time.deltaTime;
 
         // A long frame could cover more than one step; keep the grid honest.
@@ -87,7 +110,14 @@ public class SnakeController : MonoBehaviour
         while (moveTimer >= StepDuration && !IsDead && guard++ < 4)
         {
             moveTimer -= StepDuration;
-            Step();
+            if (TryStep()) continue;
+
+            // About to crash: hold at the cell edge for a moment first.
+            stalled = true;
+            stallTimer = graceTime;
+            turnDeferred = true; // any swipe now is taken at once
+            moveTimer = StepDuration;
+            break;
         }
     }
 
@@ -97,6 +127,15 @@ public class SnakeController : MonoBehaviour
     {
         if (IsDead || GameManager.Instance == null || !GameManager.Instance.AcceptsInput)
             return;
+
+        // While holding before a crash, the newest swipe replaces any other.
+        if (stalled)
+        {
+            if (dir == direction || dir == -direction) return;
+            turnQueue.Clear();
+            turnQueue.Add(dir);
+            return;
+        }
 
         // Compare against the last *queued* turn so quick double-swipes work.
         Vector2Int last = turnQueue.Count > 0 ? turnQueue[turnQueue.Count - 1] : direction;
@@ -109,38 +148,41 @@ public class SnakeController : MonoBehaviour
 
     // ---------------- MOVEMENT ----------------
 
-    private void Step()
+    /// <summary>
+    /// Moves one cell. Returns false (without moving) if that would crash.
+    /// A turn swiped a step too early, which would crash where going straight
+    /// is safe, waits one step and is taken on the next cell instead.
+    /// </summary>
+    private bool TryStep()
     {
-        Board board = Board.Instance;
+        bool tailMoves = pendingGrowth == 0;
+        Vector2Int dir = direction;
+        bool usesTurn = false;
 
         if (turnQueue.Count > 0)
         {
-            direction = turnQueue[0];
-            turnQueue.RemoveAt(0);
-            Turned?.Invoke();
-        }
-
-        Vector2Int next = cells[0] + direction;
-
-        if (!board.IsInside(next))
-        {
-            if (WrapWalls)
+            Vector2Int turn = turnQueue[0];
+            if (turnDeferred || IsSafe(Ahead(turn), tailMoves) || !IsSafe(Ahead(direction), tailMoves))
             {
-                next = board.Wrap(next);
+                dir = turn;
+                usesTurn = true;
             }
             else
             {
-                Die();
-                return;
+                turnDeferred = true;
             }
         }
 
-        bool tailMoves = pendingGrowth == 0;
+        Vector2Int next = Ahead(dir);
+        if (!IsSafe(next, tailMoves))
+            return false;
 
-        if (!Ghost && HitsBody(next, tailMoves))
+        if (usesTurn)
         {
-            Die();
-            return;
+            turnQueue.RemoveAt(0);
+            turnDeferred = false;
+            direction = dir;
+            Turned?.Invoke();
         }
 
         cells.Insert(0, next);
@@ -158,6 +200,24 @@ public class SnakeController : MonoBehaviour
         }
 
         Stepped?.Invoke();
+        return true;
+    }
+
+    /// <summary>The cell one step from the head (wrapped in No Walls mode).</summary>
+    private Vector2Int Ahead(Vector2Int dir)
+    {
+        Vector2Int next = cells[0] + dir;
+        Board board = Board.Instance;
+        if (!board.IsInside(next) && WrapWalls) next = board.Wrap(next);
+        return next;
+    }
+
+    private bool IsSafe(Vector2Int cell, bool tailMoves)
+    {
+        Board board = Board.Instance;
+        if (!board.IsInside(cell)) return false;
+        if (board.IsWall(cell)) return false;   // maze walls stop even a ghost
+        return Ghost || !HitsBody(cell, tailMoves);
     }
 
     private bool HitsBody(Vector2Int position, bool tailMoves)
@@ -179,6 +239,7 @@ public class SnakeController : MonoBehaviour
     {
         IsDead = true;
         Running = false;
+        stalled = false;
         turnQueue.Clear();
         moveTimer = StepDuration;
 
@@ -207,14 +268,14 @@ public class SnakeController : MonoBehaviour
         SpeedFactor = 1f;
         direction = Vector2Int.right;
         turnQueue.Clear();
+        stalled = false;
+        turnDeferred = false;
         moveTimer = 0f;
         moveDelay = startMoveDelay;
         pendingGrowth = 0;
 
-        int length = Mathf.Clamp(startLength, 2, board.width - 2);
-        Vector2Int head = new Vector2Int(
-            Mathf.Clamp(board.width / 2, length, board.width - 2),
-            board.height / 2);
+        int length = StartLength(board);
+        Vector2Int head = StartHead(board);
 
         cells.Clear();
         for (int i = 0; i < length; i++)
@@ -223,6 +284,14 @@ public class SnakeController : MonoBehaviour
         // Pretend the snake just stepped, so the first frame draws it mid-glide.
         tailFrom = cells[cells.Count - 1] - direction;
     }
+
+    /// <summary>Length of the snake at the start of a round.</summary>
+    public int StartLength(Board board) => Mathf.Clamp(startLength, 2, board.width - 2);
+
+    /// <summary>Where the head starts (the body trails to the left of it).</summary>
+    public Vector2Int StartHead(Board board) => new Vector2Int(
+        Mathf.Clamp(board.width / 2, StartLength(board), board.width - 2),
+        board.height / 2);
 
     public Vector2Int GetHeadPosition() => cells[0];
 

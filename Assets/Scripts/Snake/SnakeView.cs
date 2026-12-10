@@ -7,8 +7,9 @@ using UnityEngine;
 /// When attached next to a <see cref="SnakeController"/> it renders the grid
 /// snake *between* steps: the head glides from the previous cell to the
 /// current one and the tail glides out of the cell it is leaving, using
-/// <see cref="SnakeController.Progress"/>. The body in between stays on the
-/// cell centres, so corners stay crisp and nothing ever teleports.
+/// <see cref="SnakeController.Progress"/>. Corners are drawn as smooth
+/// curves and the body slithers gently, so the grid game never looks stiff,
+/// while the snake still sits exactly on its cells.
 ///
 /// Other scripts (the menu decoration) can also feed it any path through
 /// BeginPath / AddPoint / EndPath.
@@ -34,6 +35,16 @@ public class SnakeView : MonoBehaviour
     [Tooltip("How quickly the head turns to face a new direction.")]
     public float turnSharpness = 28f;
 
+    [Tooltip("How round the corners are, in cells: 0 = sharp right angles, 0.5 = a full curve.")]
+    [Range(0f, 0.5f)] public float cornerRadius = 0.5f;
+
+    [Tooltip("Side-to-side slither of the body, in cells (0 = none).")]
+    [Range(0f, 0.2f)] public float wiggle = 0.06f;
+    [Tooltip("Length of one slither wave, in cells.")]
+    public float wiggleWavelength = 4f;
+    [Tooltip("How fast the slither wave runs down the body.")]
+    public float wiggleSpeed = 6f;
+
     public SkinData Skin { get; private set; }
 
     private SnakeController controller;
@@ -54,6 +65,8 @@ public class SnakeView : MonoBehaviour
     private float blinkLeft;
     private bool dead;
     private float alpha = 1f;
+    private float wiggleAmount;
+    private const int SamplesPerCell = 4;
 
     public Transform Head => head;
 
@@ -65,7 +78,13 @@ public class SnakeView : MonoBehaviour
         head = headRenderer.transform;
 
         foreach (LineRenderer lr in bodyLines)
-            if (lr != null) lines.Add(lr);
+        {
+            if (lr == null) continue;
+            // Round joins and ends, so the curved body stays smooth.
+            lr.numCornerVertices = Mathf.Max(lr.numCornerVertices, 4);
+            lr.numCapVertices = Mathf.Max(lr.numCapVertices, 6);
+            lines.Add(lr);
+        }
 
         if (Skin == null)
         {
@@ -134,6 +153,9 @@ public class SnakeView : MonoBehaviour
         alpha = Mathf.MoveTowards(alpha, targetAlpha, dt * 4f);
 
         UpdateBlink(dt);
+
+        // The slither settles when the snake dies.
+        wiggleAmount = Mathf.MoveTowards(wiggleAmount, dead ? 0f : 1f, dt * 3f);
 
         if (controller != null && Board.Instance != null && controller.Length >= 2)
             BuildPathFromController();
@@ -327,35 +349,53 @@ public class SnakeView : MonoBehaviour
         float span = Mathf.Max(0.0001f, sEnd - sStart);
 
         BeginPath();
-        AddPoint(board.GridToWorld(PointAt(sStart)), 0f);
+        AddSample(board, sStart, sStart, span);
 
-        for (int k = 0; k < n; k++)
+        // Even samples along the body (several per cell, so curves are smooth).
+        float s = sStart;
+        float next = Mathf.Floor(sStart * SamplesPerCell + 1f) / SamplesPerCell;
+        for (int guard = 0; guard < n * SamplesPerCell + 8; guard++)
         {
+            float s2 = Mathf.Min(next, sEnd);
+
             // Wrapped edge: the body leaves through one wall and enters through the other.
-            if (IsWrapped(k))
+            float half = Mathf.Floor(s - 0.5f) + 1.5f;
+            int k = Mathf.FloorToInt(half);
+            if (half > s && half <= s2 && k >= 0 && k < n && IsWrapped(k))
             {
-                float half = k + 0.5f;
-                if (half > sStart && half < sEnd)
-                {
-                    Vector2 d = EdgeDir(k);
-                    float u = (half - sStart) / span;
-                    AddPoint(board.GridToWorld((Vector2)nodes[k] + d * 0.5f), u);
-                    BreakPiece();
-                    AddPoint(board.GridToWorld((Vector2)nodes[k + 1] - d * 0.5f), u);
-                }
+                Vector2 d = EdgeDir(k);
+                float u = (half - sStart) / span;
+                AddPoint(board.GridToWorld((Vector2)nodes[k] + d * 0.5f), u);
+                BreakPiece();
+                AddPoint(board.GridToWorld((Vector2)nodes[k + 1] - d * 0.5f), u);
             }
 
-            float s = k + 1;
-            if (s > sStart && s < sEnd)
-                AddPoint(board.GridToWorld((Vector2)nodes[k + 1]), (s - sStart) / span);
+            if (s2 > s) AddSample(board, s2, sStart, span);
+            if (s2 >= sEnd) break;
+            s = s2;
+            next += 1f / SamplesPerCell;
         }
 
-        AddPoint(board.GridToWorld(PointAt(sEnd)), 1f);
+        Vector2 headPos = PointAt(sStart, out Vector2 tangent);
+        EndPath(board.GridToWorld(headPos), -tangent);
+    }
 
-        Vector2 headDir = -EdgeDir(0);
-        Vector3 headPos = board.GridToWorld(PointAt(sStart));
+    private void AddSample(Board board, float s, float sStart, float span)
+    {
+        float u = (s - sStart) / span;
+        Vector2 p = PointAt(s, out Vector2 tangent);
 
-        EndPath(headPos, headDir);
+        // Slither: a small sideways wave that runs down the body. None at the
+        // head, so the head stays exactly on its path.
+        if (wiggle > 0f && wiggleAmount > 0f && tangent.sqrMagnitude > 0f)
+        {
+            float envelope = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.15f, 1.6f, s - sStart));
+            float wave = Mathf.Sin((s / Mathf.Max(0.5f, wiggleWavelength)) * Mathf.PI * 2f - Time.time * wiggleSpeed);
+            Vector2 side = new Vector2(-tangent.y, tangent.x);
+            p += side * (wave * wiggle * envelope * wiggleAmount);
+        }
+
+        AddPoint(board.GridToWorld(p), u);
     }
 
     /// <summary>Unit step from node k toward node k+1 (handles wrapping).</summary>
@@ -378,13 +418,42 @@ public class SnakeView : MonoBehaviour
         return Mathf.Abs(delta.x) + Mathf.Abs(delta.y) > 1;
     }
 
-    /// <summary>Grid-space point at path parameter s.</summary>
-    private Vector2 PointAt(float s)
+    /// <summary>A node where the body turns (not across a wrapped wall).</summary>
+    private bool IsCorner(int m)
+    {
+        if (m < 1 || m > nodes.Count - 2) return false;
+        if (IsWrapped(m - 1) || IsWrapped(m)) return false;
+
+        Vector2 a = EdgeDir(m - 1), b = EdgeDir(m);
+        return a != Vector2.zero && b != Vector2.zero && a != b;
+    }
+
+    /// <summary>
+    /// Grid-space point at path parameter s, and the direction of the path
+    /// there (toward the tail). Within <see cref="cornerRadius"/> of a corner
+    /// the path follows a curve instead of the right angle.
+    /// </summary>
+    private Vector2 PointAt(float s, out Vector2 tangent)
     {
         int last = nodes.Count - 2;
+
+        int m = Mathf.RoundToInt(s);
+        float r = cornerRadius;
+        if (r > 0.001f && Mathf.Abs(s - m) < r && IsCorner(m))
+        {
+            Vector2 node = nodes[m];
+            Vector2 a = node - EdgeDir(m - 1) * r;
+            Vector2 c = node + EdgeDir(m) * r;
+            float q = (s - (m - r)) / (2f * r);
+
+            tangent = (2f * (1f - q) * (node - a) + 2f * q * (c - node)).normalized;
+            return (1f - q) * (1f - q) * a + 2f * (1f - q) * q * node + q * q * c;
+        }
+
         int k = Mathf.Clamp(Mathf.FloorToInt(s), 0, last);
         float f = Mathf.Clamp01(s - k);
         Vector2 d = EdgeDir(k);
+        tangent = d;
 
         return f <= 0.5f
             ? (Vector2)nodes[k] + d * f

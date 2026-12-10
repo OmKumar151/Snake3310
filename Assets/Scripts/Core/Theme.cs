@@ -45,6 +45,7 @@ public static class SortOrder
     public const int BoardShadow = -30;
     public const int BoardFrame = -20;
     public const int BoardTiles = -10;
+    public const int Walls = -5;
     public const int PickupGlow = 0;
     public const int Pickup = 1;
     public const int SnakeBody = 10;

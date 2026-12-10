@@ -56,7 +56,7 @@
         "temp/": true,
         "Temp/": true
     },
-    "dotnet.defaultSolution": "Snake3310.sln",
+    "dotnet.defaultSolution": "Snake3310.slnx",
     "dotnet.projects.enableFileBasedPrograms": false,
     "dotnet.fileBasedApps.enableAutomaticDiscovery": false
 }

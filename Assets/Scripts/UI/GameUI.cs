@@ -50,6 +50,7 @@ public class GameUI : MonoBehaviour
     private Coroutine resultRoutine;
     private Coroutine scorePunch;
     private Coroutine countPunch;
+    private VictoryScreen victory;
 
     // Awake (not Start): GameManager runs earlier and starts the first
     // countdown in its Start, so we must be subscribed before that.
@@ -72,9 +73,21 @@ public class GameUI : MonoBehaviour
         hintText.text = SaveData.Controls == ControlScheme.DPad
             ? "TAP THE ARROWS TO TURN"
             : "SWIPE ANYWHERE TO TURN";
+        if (gm.IsLevels)
+        {
+            hintText.text = "EAT " + gm.CurrentLevel.goal + " TO CLEAR\n<size=70%>3 STARS: UNDER " +
+                            Levels.FormatTime(Levels.ThreeStarTime(gm.CurrentLevel)) + "</size>";
+            Transform swipeIcon = hint.transform.Find("Icon");
+            if (swipeIcon != null) swipeIcon.gameObject.SetActive(false);
+        }
 
-        modeText.text = gm.Mode == GameMode.Classic ? "CLASSIC" : "NO WALLS";
-        modeText.color = gm.Mode == GameMode.Classic ? Theme.Pink : Theme.Cyan;
+        modeText.text = gm.IsLevels ? "LEVEL " + (gm.LevelIndex + 1)
+            : gm.Mode == GameMode.Classic ? "CLASSIC" : "NO WALLS";
+        modeText.color = gm.IsLevels ? Theme.Yellow : gm.Mode == GameMode.Classic ? Theme.Pink : Theme.Cyan;
+
+        // Win screen for cleared levels and full boards (built in code).
+        victory = gameObject.AddComponent<VictoryScreen>();
+        victory.Build((RectTransform)transform, gm);
 
         indicators.AddRange(powerUpRow.GetComponentsInChildren<PowerUpIndicator>(true));
 
@@ -113,21 +126,34 @@ public class GameUI : MonoBehaviour
 
         pauseButton.gameObject.SetActive(inRound);
         countdownText.gameObject.SetActive(state == GameManager.GameState.Countdown);
-        hint.SetActive(state == GameManager.GameState.Countdown && gm.Score == 0 && SaveData.GamesPlayed < 3);
+        hint.SetActive(state == GameManager.GameState.Countdown && gm.Score == 0 &&
+                       (SaveData.GamesPlayed < 3 || gm.IsLevels));
 
         pausePanel.SetShown(state == GameManager.GameState.Paused);
 
         if (state == GameManager.GameState.GameOver)
             resultRoutine = StartCoroutine(ShowResult());
-        else if (gameOverPanel.IsShown)
-            gameOverPanel.Hide();
+        else
+        {
+            if (gameOverPanel.IsShown) gameOverPanel.Hide();
+            victory.Hide();
+        }
 
-        bestText.text = "BEST " + gm.Best;
+        RefreshBest();
+    }
+
+    // In Levels mode the BEST line shows progress toward the level's goal.
+    private void RefreshBest()
+    {
+        bestText.text = gm.IsLevels
+            ? "GOAL " + Mathf.Min(gm.FoodsEaten, gm.CurrentLevel.goal) + "/" + gm.CurrentLevel.goal
+            : "BEST " + gm.Best;
     }
 
     private void OnScoreChanged(int score, int delta)
     {
         scoreText.text = score.ToString();
+        if (gm.IsLevels) RefreshBest();
 
         if (delta > 0)
         {
@@ -167,12 +193,20 @@ public class GameUI : MonoBehaviour
 
     private IEnumerator ShowResult()
     {
-        yield return new WaitForSecondsRealtime(resultDelay);
+        yield return new WaitForSecondsRealtime(gm.LevelWon ? resultDelay * 0.5f : resultDelay);
 
-        resultTitle.text = gm.BoardCleared ? "BOARD CLEARED!" : "GAME OVER";
+        if ((gm.LevelWon || gm.BoardCleared) && TryShowVictory())
+        {
+            resultRoutine = null;
+            yield break;
+        }
+
+        resultTitle.text = gm.IsLevels ? "TRY AGAIN" : gm.BoardCleared ? "BOARD CLEARED!" : "GAME OVER";
         resultTitle.color = gm.BoardCleared ? Theme.Mint : Theme.Coral;
         finalScoreText.text = gm.Score.ToString();
-        finalBestText.text = "BEST  " + gm.Best;
+        finalBestText.text = gm.IsLevels
+            ? "GOAL  " + gm.FoodsEaten + " / " + gm.CurrentLevel.goal
+            : "BEST  " + gm.Best;
         newBestBadge.SetActive(gm.IsNewBest);
         coinsEarnedText.text = "+" + gm.CoinsEarned;
 
@@ -190,6 +224,13 @@ public class GameUI : MonoBehaviour
 
         finalScoreText.text = gm.Score.ToString();
         resultRoutine = null;
+    }
+
+    private bool TryShowVictory()
+    {
+        if (ExtrasArt.Instance == null) return false;
+        victory.Show();
+        return true;
     }
 
     private static IEnumerator Punch(RectTransform rt, float amount)

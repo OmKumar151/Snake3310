@@ -46,6 +46,7 @@ public class SkinShopUI : MonoBehaviour
         if (SaveData.TrySpend(skin.price))
         {
             SaveData.Unlock(skin);
+            Achievements.Check();
             AudioManager.Play(Sfx.Coin);
             Haptics.Vibrate(30);
             Equip(skin);

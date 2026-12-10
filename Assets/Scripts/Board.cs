@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -55,6 +56,8 @@ public class Board : MonoBehaviour
     public float frameThickness = 0.22f;
     public Color classicFrame = Theme.Hex(0xFF6B9A);
     public Color wrapFrame = Theme.Hex(0x4CC9F0);
+    [Tooltip("Colour of maze walls (Levels mode).")]
+    public Color wallColor = Theme.Purple;
 
     public int width { get; private set; }
     public int height { get; private set; }
@@ -64,9 +67,19 @@ public class Board : MonoBehaviour
 
     private Vector2 origin; // bottom-left corner of cell (0,0)
 
+    private readonly HashSet<Vector2Int> walls = new HashSet<Vector2Int>();
+    private readonly List<SpriteRenderer> wallBlocks = new List<SpriteRenderer>();
+    private Transform wallRoot;
+
+    /// <summary>Maze wall cells (Levels mode); empty in the other modes.</summary>
+    public IReadOnlyCollection<Vector2Int> Walls => walls;
+
     private void Awake()
     {
         Instance = this;
+
+        // The equipped board theme (bought in the menu's Themes window).
+        BoardThemes.Apply(this, Camera.main);
 
         if (SaveData.Controls == ControlScheme.DPad)
             bottomReserved = bottomReservedDPad;
@@ -255,6 +268,46 @@ public class Board : MonoBehaviour
         if (frame != null) frame.color = c;
         if (glow != null) glow.color = c.WithAlpha(0.16f);
     }
+
+    /// <summary>Replaces the maze walls and draws a block on each.</summary>
+    public void SetWalls(IEnumerable<Vector2Int> cells)
+    {
+        walls.Clear();
+        if (cells != null) walls.UnionWith(cells);
+
+        if (wallRoot == null)
+        {
+            wallRoot = new GameObject("Walls").transform;
+            wallRoot.SetParent(transform, false);
+        }
+
+        Sprite sprite = ExtrasArt.Instance != null ? ExtrasArt.Instance.wall : null;
+        int i = 0;
+        foreach (Vector2Int c in walls)
+        {
+            if (i == wallBlocks.Count)
+            {
+                var go = new GameObject("Wall");
+                go.transform.SetParent(wallRoot, false);
+                var sr = go.AddComponent<SpriteRenderer>();
+                sr.sortingOrder = SortOrder.Walls;
+                wallBlocks.Add(sr);
+            }
+
+            SpriteRenderer block = wallBlocks[i++];
+            block.gameObject.SetActive(true);
+            block.sprite = sprite;
+            block.color = wallColor;
+            block.transform.position = GridToWorld(c);
+            float size = sprite != null ? sprite.bounds.size.x : 1f;
+            block.transform.localScale = Vector3.one * (cellSize * 0.96f / size);
+        }
+
+        for (; i < wallBlocks.Count; i++)
+            wallBlocks[i].gameObject.SetActive(false);
+    }
+
+    public bool IsWall(Vector2Int cell) => walls.Contains(cell);
 
     public void FlashFrame(Color color, float amount = 0.6f)
     {

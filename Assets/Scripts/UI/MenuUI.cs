@@ -63,6 +63,7 @@ public class MenuUI : MonoBehaviour
     public RectTransform logo;
 
     private GameMode mode;
+    private ExtrasMenu extras;
 
     // Auto-open the daily popup only once per app launch, not on every return to the menu.
     private static bool dailyShownThisRun;
@@ -101,6 +102,10 @@ public class MenuUI : MonoBehaviour
         if (shop != null)
             shop.SkinEquipped += _ => RefreshProfile();
 
+        // Level select, achievements and board themes (built in code).
+        extras = gameObject.AddComponent<ExtrasMenu>();
+        extras.Build(this);
+
         SaveData.CoinsChanged += RefreshCoins;
         SaveData.AvatarChanged += RefreshProfile;
         Services.AccountChanged += RefreshProfile;
@@ -118,6 +123,9 @@ public class MenuUI : MonoBehaviour
         RefreshMode();
         RefreshProfile();
         RefreshDaily();
+
+        // Catch up on anything already earned (e.g. skins bought before achievements existed).
+        Achievements.Check();
 
         // First launch: show how to play. After that, greet a returning player
         // with their daily reward (once per menu visit, while it is unclaimed).
@@ -157,19 +165,48 @@ public class MenuUI : MonoBehaviour
         }
     }
 
-    private bool AnyPopupOpen() =>
-        skinsPanel.IsShown || settingsPanel.IsShown || helpPanel.IsShown || quitPanel.IsShown ||
-        profilePanel.IsShown || dailyPanel.IsShown;
+    private bool AnyPopupOpen()
+    {
+        if (skinsPanel.IsShown || settingsPanel.IsShown || helpPanel.IsShown || quitPanel.IsShown ||
+            profilePanel.IsShown || dailyPanel.IsShown)
+            return true;
+
+        foreach (UIPanel p in extras.Panels)
+            if (p.IsShown) return true;
+        return false;
+    }
+
+    /// <summary>Opens a popup (closing any other); also used by ExtrasMenu.</summary>
+    public void OpenPanel(UIPanel panel)
+    {
+        if (panel != null) Open(panel);
+    }
+
+    public void CloseAllPanels() => CloseAll();
+
+    /// <summary>Starts a maze level (Levels mode).</summary>
+    public void PlayLevel(int index)
+    {
+        if (!Levels.IsUnlocked(index)) return;
+
+        GameSession.Mode = GameMode.Levels;
+        GameSession.Level = index;
+        Services.LoadScene(Services.GameScene);
+    }
 
     private void Open(UIPanel panel)
     {
         CloseAll();
         if (panel == profilePanel) RefreshProfile();
+        extras.Refresh(panel);
         panel.Show();
     }
 
     private void CloseAll()
     {
+        foreach (UIPanel p in extras.Panels)
+            if (p.IsShown) p.Hide();
+
         if (skinsPanel.IsShown) skinsPanel.Hide();
         if (settingsPanel.IsShown) settingsPanel.Hide();
         if (helpPanel.IsShown) helpPanel.Hide();
@@ -188,6 +225,23 @@ public class MenuUI : MonoBehaviour
 
     private void RefreshMode()
     {
+        if (mode == GameMode.Levels)
+        {
+            modeNameText.text = "LEVELS";
+            modeDescText.text = Levels.Count + " mazes to clear";
+            modeNameText.color = Theme.Yellow;
+
+            if (modeIcon != null)
+            {
+                ExtrasArt art = ExtrasArt.Instance;
+                if (art != null && art.maze != null) modeIcon.sprite = art.maze;
+                modeIcon.color = Theme.Yellow;
+            }
+
+            bestText.text = "STARS  " + Levels.TotalStars + " / " + Levels.MaxStars;
+            return;
+        }
+
         bool classic = mode == GameMode.Classic;
 
         modeNameText.text = classic ? "CLASSIC" : "NO WALLS";
@@ -297,6 +351,13 @@ public class MenuUI : MonoBehaviour
 
     private void Play()
     {
+        // Levels mode: pick a maze first.
+        if (mode == GameMode.Levels && extras.LevelsPanel != null)
+        {
+            Open(extras.LevelsPanel);
+            return;
+        }
+
         GameSession.Mode = mode;
         Services.LoadScene(Services.GameScene);
     }

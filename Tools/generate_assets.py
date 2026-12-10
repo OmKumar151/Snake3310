@@ -536,6 +536,44 @@ def ic_dpad(c, cx, cy, k, col):
     c.rrect(cx - 34 * k, cy - 11 * k, cx + 34 * k, cy + 11 * k, 4 * k, col)
 
 
+def ic_maze(c, cx, cy, k, col):  # levels: a little maze
+    w = 8 * k
+    c.rrect(cx - 36 * k, cy - 36 * k, cx + 36 * k, cy + 36 * k, 9 * k, col)
+    c.rrect(cx - 36 * k + w, cy - 36 * k + w, cx + 36 * k - w, cy + 36 * k - w, 4 * k, (0, 0, 0, 0))
+    c.d.rectangle(c.box(cx - 36 * k, cy - 10 * k, cx - 36 * k + w, cy + 10 * k), fill=(0, 0, 0, 0))  # way in
+    c.line([(cx - 14 * k, cy - 26 * k), (cx - 14 * k, cy + 10 * k)], w, col, round_caps=False)
+    c.line([(cx - 14 * k, cy + 10 * k), (cx + 10 * k, cy + 10 * k)], w, col, round_caps=False)
+    c.line([(cx + 12 * k, cy - 28 * k), (cx + 12 * k, cy - 8 * k)], w, col, round_caps=False)
+    c.line([(cx - 4 * k, cy + 28 * k), (cx - 4 * k, cy + 18 * k)], w, col, round_caps=False)
+
+
+def ic_board(c, cx, cy, k, col):  # board themes: a checkerboard tile
+    c.rrect(cx - 34 * k, cy - 34 * k, cx + 34 * k, cy + 34 * k, 10 * k, col)
+    hole = (0, 0, 0, 0)
+    q = 34 * k / 2
+    for ix in range(4):
+        for iy in range(4):
+            if (ix + iy) % 2 == 1:
+                x0, y0 = cx - 34 * k + ix * q, cy - 34 * k + iy * q
+                c.d.rectangle(c.box(x0, y0, x0 + q, y0 + q), fill=hole)
+
+
+def wall_block(rel, size=64):
+    """A bevelled block for maze walls; white, tinted by the board theme."""
+    c = Canvas(size)
+    k = size / 64
+    c.rrect(2 * k, 3 * k, 62 * k, 63 * k, 12 * k, (0, 0, 0, 90))          # drop shadow
+    c.rrect(2 * k, 1 * k, 62 * k, 61 * k, 12 * k, (190, 190, 190, 255))   # side
+    c.rrect(2 * k, 1 * k, 62 * k, 55 * k, 12 * k, WHITE)                  # top face
+    c.rrect(9 * k, 7 * k, 55 * k, 16 * k, 5 * k, (255, 255, 255, 255))
+    body = c.final()
+    # A soft inner highlight band near the top.
+    hi = Canvas(size)
+    hi.rrect(10 * k, 6 * k, 54 * k, 14 * k, 4 * k, (255, 255, 255, 120))
+    body.alpha_composite(hi.final())
+    save_img(body, rel)
+
+
 def icon(draw, rel, size=128):
     c = Canvas(size)
     k = size / 128
@@ -705,6 +743,133 @@ def make_music():
     write_wav("music_loop.wav", out)
 
 
+# ---------------------------------------------------------------- app icon
+
+def _icon_background(S):
+    """Night board: deep blue gradient, faint checker tiles, soft centre glow."""
+    ys, xs = np.mgrid[0:S, 0:S].astype(np.float32) / S
+    top, bottom = np.array([34, 44, 84], np.float32), np.array(INK, np.float32)
+    col = top[None, None, :] * (1 - ys[..., None]) + bottom[None, None, :] * ys[..., None]
+    tiles = (np.floor(xs * 9) + np.floor(ys * 9)) % 2 == 0
+    col = np.where(tiles[..., None], col * 1.10, col)
+    glow = np.exp(-((xs - 0.5) ** 2 + (ys - 0.5) ** 2) / 0.09)[..., None]
+    col = col + glow * np.array([30, 60, 70], np.float32) * 0.55
+    img = np.zeros((S, S, 4), np.uint8)
+    img[..., :3] = np.clip(col, 0, 255).astype(np.uint8)
+    img[..., 3] = 255
+    return Image.fromarray(img)
+
+
+def _icon_foreground(S):
+    """The snake and an apple, kept inside the adaptive-icon safe zone
+    (the middle 66 of 108 dp). Coordinates below are in dp (0..108)."""
+    k = S / 108.0
+    c = Canvas(S)
+
+    # Body path: a cubic Bezier S-curve from the tail (lower left) to the
+    # head (centre right), ending pointed toward the apple (upper right).
+    p0, p1, p2, p3 = (24, 72), (54, 84), (28, 40), (57, 45)
+
+    def path(t):
+        u = 1 - t
+        x = u ** 3 * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t ** 3 * p3[0]
+        y = u ** 3 * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t ** 3 * p3[1]
+        return x, y
+
+    n = 300
+    pts = [path(i / (n - 1)) for i in range(n)]
+    radius = [(4.2 + 3.0 * (i / (n - 1))) for i in range(n)]  # tail thinner than the neck
+    outline = darken(CYAN, 0.55) + (255,)
+    for (x, y), r in zip(pts, radius):
+        c.circle(x * k, y * k, (r + 1.3) * k, outline)
+    for i, ((x, y), r) in enumerate(zip(pts, radius)):
+        t = i / (n - 1)
+        col = tuple(int(CYAN[j] + (MINT[j] - CYAN[j]) * t) for j in range(3)) + (255,)
+        c.circle(x * k, y * k, r * k, col)
+
+    # Head, facing along the end of the path.
+    hx, hy = pts[-1]
+    px, py = pts[-12]
+    ang = math.atan2(hy - py, hx - px)
+    fx, fy = math.cos(ang), math.sin(ang)   # forward
+    sx, sy = -fy, fx                        # side
+    hx, hy = hx + fx * 3, hy + fy * 3
+    c.circle(hx * k, hy * k, 10.3 * k, outline)
+    c.circle(hx * k, hy * k, 9.0 * k, MINT + (255,))
+    body = shade(c.final(), light=(0.4, 0.25), strength=0.35, rim=0.2)
+
+    c = Canvas(S)
+    c.img = body.resize((S * SS, S * SS), Image.LANCZOS)
+    c.d = ImageDraw.Draw(c.img)
+    for side in (-1, 1):
+        ex = hx + fx * 3.2 + sx * 4.2 * side
+        ey = hy + fy * 3.2 + sy * 4.2 * side
+        c.circle(ex * k, ey * k, 3.2 * k, WHITE)
+        c.circle((ex + fx * 1.0) * k, (ey + fy * 1.0) * k, 1.9 * k, INK)
+        c.circle((ex + fx * 1.4 - 0.5) * k, (ey + fy * 1.4 - 0.6) * k, 0.65 * k, WHITE)
+
+    # Apple a short way ahead of the head, with a little glow.
+    ax, ay = hx + fx * 17, hy + fy * 17
+    glow = Canvas(S)
+    for i in range(12, 0, -1):
+        glow.circle(ax * k, ay * k, (6 + i * 0.9) * k, CORAL + (int(10 + 4 * (12 - i)),))
+    glow_img = glow.final().filter(ImageFilter.GaussianBlur(S * 0.01))
+    out = Image.alpha_composite(Image.new("RGBA", (S, S), (0, 0, 0, 0)), glow_img)
+    out = Image.alpha_composite(out, c.final())
+
+    apple_img = Image.open(os.path.join(ART, "Food", "food_apple.png")).convert("RGBA")
+    size = int(15 * k)
+    apple_img = apple_img.resize((size, size), Image.LANCZOS)
+    out.alpha_composite(apple_img, (int(ax * k - size / 2), int(ay * k - size / 2)))
+    return out
+
+
+def app_icon():
+    """Launcher / store icon. Full-bleed square art; Android rounds or masks it.
+    AppIcon/app_icon.png        1024 legacy + round + store (512 downscale)
+    AppIcon/app_icon_bg.png     432 adaptive background layer
+    AppIcon/app_icon_fg.png     432 adaptive foreground layer"""
+    for S, suffix in ((1024, ""),):
+        bg = _icon_background(S)
+        fg = _icon_foreground(S)
+        save_img(Image.alpha_composite(bg, fg), f"AppIcon/app_icon{suffix}.png")
+    save_img(_icon_background(432), "AppIcon/app_icon_bg.png")
+    save_img(_icon_foreground(432), "AppIcon/app_icon_fg.png")
+
+
+def splash_logo():
+    """Splash-screen logo: the app icon as a rounded tile (transparent corners)."""
+    S = 512
+    icon_img = Image.open(os.path.join(ART, "AppIcon", "app_icon.png")).convert("RGBA").resize((S, S), Image.LANCZOS)
+    mask = Image.new("L", (S * SS, S * SS), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, S * SS - 1, S * SS - 1], radius=int(S * 0.22 * SS), fill=255)
+    icon_img.putalpha(mask.resize((S, S), Image.LANCZOS))
+    save_img(icon_img, "AppIcon/splash_logo.png")
+
+
+def store_graphics():
+    """Google Play listing art, written to Store/ (outside Assets)."""
+    store = os.path.join(ROOT, "Store")
+    os.makedirs(store, exist_ok=True)
+
+    icon_img = Image.open(os.path.join(ART, "AppIcon", "app_icon.png")).convert("RGB")
+    icon_img.resize((512, 512), Image.LANCZOS).save(os.path.join(store, "icon-512.png"))
+    print("   Store/icon-512.png")
+
+    # Feature graphic 1024 x 500: night board, the logo, the snake chasing an apple.
+    W, H = 1024, 500
+    bg = _icon_background(1024).crop((0, 262, 1024, 762))
+    logo_img = Image.open(os.path.join(ART, "UI", "logo.png")).convert("RGBA")
+    lw = 800
+    logo_img = logo_img.resize((lw, int(logo_img.height * lw / logo_img.width)), Image.LANCZOS)
+    bg.alpha_composite(logo_img, ((W - lw) // 2, (H - logo_img.height) // 2 - 20))
+
+    apple_img = Image.open(os.path.join(ART, "Food", "food_apple.png")).convert("RGBA").resize((72, 72), Image.LANCZOS)
+    bg.alpha_composite(apple_img, (58, 278))  # in front of the logo snake's head
+    bg.convert("RGB").save(os.path.join(store, "feature-graphic-1024x500.png"))
+    print("   Store/feature-graphic-1024x500.png")
+
+
 # ---------------------------------------------------------------- main
 
 def main():
@@ -717,6 +882,7 @@ def main():
     checker.putpixel((1, 0), (29, 38, 69, 255))
     checker.putpixel((0, 1), (29, 38, 69, 255))
     save_img(checker, "Board/board_checker.png")
+    wall_block("Board/board_wall.png")
     shadow_sprite(256, 72, 20, "UI/ui_shadow.png")
     circle_sprite(256, "UI/ui_circle.png")
     circle_sprite(64, "FX/fx_dot.png")
@@ -754,11 +920,15 @@ def main():
         "check": ic_check, "help": ic_help, "skins": ic_palette, "quit": ic_power,
         "star": ic_star, "swipe": ic_swipe, "dpad": ic_dpad, "gift": ic_gift,
         "ghost": ic_ghost, "clock": ic_clock, "magnet": ic_magnet, "x2": ic_x2,
+        "maze": ic_maze, "board": ic_board,
     }
     for name, fn in icons.items():
         icon(fn, f"Icons/icon_{name}.png")
     coin("Icons/icon_coin.png")
     logo()
+    app_icon()
+    splash_logo()
+    store_graphics()
 
     print("Audio:")
     make_audio()

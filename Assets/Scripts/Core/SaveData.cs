@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 public enum GameMode
 {
     Classic,  // walls are deadly
-    NoWalls   // the snake wraps around the edges
+    NoWalls,  // the snake wraps around the edges
+    Levels    // maze levels with a food goal (see Levels)
 }
 
 public enum ControlScheme
@@ -38,6 +40,7 @@ public static class SaveData
     private const string VibrationKey = "vibration";
     private const string ControlsKey = "controls";
     private const string SensitivityKey = "sensitivity";
+    private const string GameSpeedKey = "game_speed";
     private const string GamesPlayedKey = "games_played";
     private const string ModeKey = "mode";
     private const string AvatarKey = "profile_avatar";
@@ -141,6 +144,24 @@ public static class SaveData
         return new HashSet<string>(raw.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
     }
 
+    // ---------------- OTHER SYNCED VALUES ----------------
+
+    /// <summary>Saves an int that is copied to the cloud (levels, achievements).</summary>
+    public static void SetSyncedInt(string key, int value)
+    {
+        PlayerPrefs.SetInt(key, value);
+        Touch();
+        PlayerPrefs.Save();
+    }
+
+    /// <summary>Saves a string that is copied to the cloud (board themes).</summary>
+    public static void SetSyncedString(string key, string value)
+    {
+        PlayerPrefs.SetString(key, value ?? "");
+        Touch();
+        PlayerPrefs.Save();
+    }
+
     // ---------------- SETTINGS ----------------
 
     public static bool Sound
@@ -174,6 +195,13 @@ public static class SaveData
         set => SetSetting(SensitivityKey, Mathf.Clamp(value, 0, 2));
     }
 
+    /// <summary>Snake speed: 0 = relaxed (the default), 1 = normal, 2 = fast. See <see cref="SnakeSpeed"/>.</summary>
+    public static int GameSpeed
+    {
+        get => PlayerPrefs.GetInt(GameSpeedKey, 0);
+        set => SetSetting(GameSpeedKey, Mathf.Clamp(value, 0, 2));
+    }
+
     private static void SetSetting(string key, int value)
     {
         PlayerPrefs.SetInt(key, value);
@@ -205,13 +233,22 @@ public static class SaveData
 
     // Saved keys copied to the cloud. Never includes anything only about
     // this phone (e.g. whether it has synced before).
-    private static readonly string[] IntKeys =
+    private static readonly string[] BaseIntKeys =
     {
-        CoinsKey, SoundKey, MusicKey, VibrationKey, ControlsKey, SensitivityKey,
+        CoinsKey, SoundKey, MusicKey, VibrationKey, ControlsKey, SensitivityKey, GameSpeedKey,
         GamesPlayedKey, ModeKey, DailyStreakKey, DailyLastKey, "best_" + GameMode.Classic, "best_" + GameMode.NoWalls
     };
 
-    private static readonly string[] StringKeys = { SkinKey, UnlockedKey, AvatarKey };
+    private static readonly string[] BaseStringKeys = { SkinKey, UnlockedKey, AvatarKey };
+
+    private static string[] intKeys, stringKeys;
+
+    // Plus the level stars, achievements and board themes.
+    private static string[] IntKeys => intKeys ?? (intKeys =
+        new List<string>(BaseIntKeys).Concat(Levels.SaveKeys).Concat(Achievements.SaveKeys).ToArray());
+
+    private static string[] StringKeys => stringKeys ?? (stringKeys =
+        new List<string>(BaseStringKeys).Concat(BoardThemes.SaveKeys).ToArray());
 
     [Serializable]
     private class CloudData
@@ -297,9 +334,12 @@ public static class SaveData
         key == SensitivityKey ? 1 : 0;
 }
 
-/// <summary>Carries the chosen mode from the menu into the game scene.</summary>
+/// <summary>Carries the chosen mode (and level) from the menu into the game scene.</summary>
 public static class GameSession
 {
+    /// <summary>Level index played in Levels mode.</summary>
+    public static int Level { get; set; }
+
     private static bool modeSet;
     private static GameMode mode;
 

@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 32c5adb769bd5ea468c9d64c14da13ad, type: 3}
+  m_Name: ExtrasArt
+  m_EditorClassIdentifier: Assembly-CSharp::ExtrasArt
+  rounded: {fileID: 21300000, guid: b42c235852ffe65459f8c7a76d0f29cc, type: 3}
+  panel: {fileID: 21300000, guid: d8e20ddcc09a10349a67bd2b3b8be3ef, type: 3}
+  shadow: {fileID: 21300000, guid: 012d36f6c857d4b4e9463bc7cc7ef4dd, type: 3}
+  circle: {fileID: 21300000, guid: f3c343fa98b8e4240b7fdc8dac1d547a, type: 3}
+  star: {fileID: 21300000, guid: 6b02ef397b5812441919bf7d986cebab, type: 3}
+  trophy: {fileID: 21300000, guid: f7844482d0485bc43bc05f605a729a2c, type: 3}
+  lockIcon: {fileID: 21300000, guid: 44127e890c8ce634892b594c68e67e2b, type: 3}
+  check: {fileID: 21300000, guid: 6cf1c8950af3ffe40a78b87c2715bdc6, type: 3}
+  coin: {fileID: 21300000, guid: 5c660aca7f6bd894191c81ed6f1c8bd8, type: 3}
+  close: {fileID: 21300000, guid: 96afec6082d59f54a80edbf0a229caab, type: 3}
+  home: {fileID: 21300000, guid: e30358e4b87eb7d4ab904aac564da851, type: 3}
+  restart: {fileID: 21300000, guid: 935db0e133274dc49909610a871ecfca, type: 3}
+  play: {fileID: 21300000, guid: efbfb60789d505840925cf43f06fb0dc, type: 3}
+  maze: {fileID: 21300000, guid: 57ef624680f4f184fa3be9183544ae77, type: 3}
+  board: {fileID: 21300000, guid: 4bb34a27d442afb44ac5532ae6c53513, type: 3}
+  clock: {fileID: 21300000, guid: 02601e538a6ba264f906bd406e6b0ea5, type: 3}
+  wall: {fileID: 21300000, guid: d0aec1bc2f03fcb44bc97a49a4100a05, type: 3}

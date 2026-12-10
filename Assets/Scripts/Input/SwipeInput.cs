@@ -23,9 +23,16 @@ public class SwipeInput : MonoBehaviour
     [Tooltip("Fire while the finger is still moving (snappier) instead of only on release.")]
     public bool fireDuringDrag = true;
 
+    [Tooltip("A second turn in the same drag needs this many times the normal distance, so one swipe gives one turn.")]
+    public float extraTurnDistance = 1.8f;
+
+    [Tooltip("While dragging, the main direction must be this much stronger than the other before it counts (diagonal drags wait).")]
+    public float dragAxisRatio = 1.35f;
+
     private bool tracking;
     private int fingerId = -1;
     private Vector2 startPos;
+    private int turnsThisTouch;
 
     private float ThresholdPixels
     {
@@ -70,6 +77,7 @@ public class SwipeInput : MonoBehaviour
                     tracking = true;
                     fingerId = touch.fingerId;
                     startPos = touch.position;
+                    turnsThisTouch = 0;
                 }
                 continue;
             }
@@ -81,11 +89,11 @@ public class SwipeInput : MonoBehaviour
             {
                 case TouchPhase.Moved:
                 case TouchPhase.Stationary:
-                    if (fireDuringDrag) TrySwipe(touch.position);
+                    if (fireDuringDrag) TrySwipe(touch.position, released: false);
                     break;
 
                 case TouchPhase.Ended:
-                    TrySwipe(touch.position);
+                    TrySwipe(touch.position, released: true);
                     tracking = false;
                     fingerId = -1;
                     break;
@@ -114,23 +122,32 @@ public class SwipeInput : MonoBehaviour
         {
             tracking = true;
             startPos = Input.mousePosition;
+            turnsThisTouch = 0;
         }
         else if (tracking && Input.GetMouseButton(0))
         {
-            if (fireDuringDrag) TrySwipe(Input.mousePosition);
+            if (fireDuringDrag) TrySwipe(Input.mousePosition, released: false);
         }
         else if (tracking && Input.GetMouseButtonUp(0))
         {
-            TrySwipe(Input.mousePosition);
+            TrySwipe(Input.mousePosition, released: true);
             tracking = false;
         }
     }
 
-    private void TrySwipe(Vector2 position)
+    private void TrySwipe(Vector2 position, bool released)
     {
         Vector2 delta = position - startPos;
 
-        if (delta.magnitude < ThresholdPixels)
+        // One swipe = one turn: chaining another turn in the same drag
+        // takes a clearly longer stroke.
+        float needed = ThresholdPixels * (turnsThisTouch == 0 ? 1f : extraTurnDistance);
+        if (delta.magnitude < needed)
+            return;
+
+        // Mid-drag, wait until a diagonal stroke shows its direction.
+        float ax = Mathf.Abs(delta.x), ay = Mathf.Abs(delta.y);
+        if (!released && Mathf.Max(ax, ay) < dragAxisRatio * Mathf.Min(ax, ay))
             return;
 
         Vector2Int dir = Mathf.Abs(delta.x) > Mathf.Abs(delta.y)
@@ -138,6 +155,7 @@ public class SwipeInput : MonoBehaviour
             : new Vector2Int(0, delta.y > 0 ? 1 : -1);
 
         startPos = position;
+        turnsThisTouch++;
         Send(dir);
     }
 

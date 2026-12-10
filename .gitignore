@@ -36,3 +36,11 @@ sysinfo.txt
 # Written by the Performance Testing package during builds
 /[Aa]ssets/[Rr]esources/PerformanceTestRun*.json
 /[Aa]ssets/[Rr]esources/PerformanceTestRun*.json.meta
+
+# Android builds (made by Snake3310 > Android: ...)
+*.apk
+*.aab
+*_BurstDebugInformation_DoNotShip/
+*.keystore
+*.jks
+*.slnx

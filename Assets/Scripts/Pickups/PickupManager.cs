@@ -102,7 +102,7 @@ public class PickupManager : MonoBehaviour
                 for (int y = 0; y < board.height; y++)
                 {
                     var c = new Vector2Int(x, y);
-                    if (snake.Occupies(c) || IsTaken(c)) continue;
+                    if (snake.Occupies(c) || IsTaken(c) || board.IsWall(c)) continue;
 
                     if (pass == 0 && avoidHead &&
                         Mathf.Abs(c.x - head.x) + Mathf.Abs(c.y - head.y) <= 2)
