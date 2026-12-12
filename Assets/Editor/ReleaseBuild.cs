@@ -29,8 +29,8 @@ public static class ReleaseBuild
     // One upload key for every ODAM game. Unity never saves the passwords, so
     // they are asked for once per Unity session. Back this file up: without it
     // (and its passwords) the app can never be updated.
-    private const string KeystorePath = "C:/Users/omman/Desktop/PingPongVsAI/odam-upload.keystore";
-    private const string KeyAlias = "paddleclash";
+    private const string KeystorePath = "C:/Users/omman/Documents/ODAM/keys/odam-upload.keystore";
+    private const string KeyAlias = "odam";
 
     private const string IconDir = "Assets/Art/AppIcon/";
     private const string TestApkPath = "Builds/Android/NoodleNight-test.apk";

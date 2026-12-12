@@ -51,6 +51,7 @@ public class GameUI : MonoBehaviour
     private Coroutine scorePunch;
     private Coroutine countPunch;
     private VictoryScreen victory;
+    private RoundIntro intro;
 
     // Awake (not Start): GameManager runs earlier and starts the first
     // countdown in its Start, so we must be subscribed before that.
@@ -70,17 +71,8 @@ public class GameUI : MonoBehaviour
         overHomeButton.onClick.AddListener(gm.GoToMenu);
 
         dpad.SetActive(SaveData.Controls == ControlScheme.DPad);
-        hintText.text = SaveData.Controls == ControlScheme.DPad
-            ? "TAP THE ARROWS TO TURN"
-            : "SWIPE ANYWHERE TO TURN";
-        if (gm.IsLevels)
-        {
-            hintText.text = "EAT " + gm.CurrentLevel.goal + " TO CLEAR\n<size=70%>3 STARS: UNDER " +
-                            Levels.FormatTime(Levels.ThreeStarTime(gm.CurrentLevel)) + "</size>";
-            Transform swipeIcon = hint.transform.Find("Icon");
-            if (swipeIcon != null) swipeIcon.gameObject.SetActive(false);
-        }
-
+        // The old one-line hint is replaced by the round intro card below.
+        hint.SetActive(false);
         modeText.text = gm.IsLevels ? "LEVEL " + (gm.LevelIndex + 1)
             : gm.Mode == GameMode.Classic ? "CLASSIC" : "NO WALLS";
         modeText.color = gm.IsLevels ? Theme.Yellow : gm.Mode == GameMode.Classic ? Theme.Pink : Theme.Cyan;
@@ -88,6 +80,15 @@ public class GameUI : MonoBehaviour
         // Win screen for cleared levels and full boards (built in code).
         victory = gameObject.AddComponent<VictoryScreen>();
         victory.Build((RectTransform)transform, gm);
+
+        // How-to-play card that waits for a tap at the start of every round,
+        // centred where the countdown number shows (in the hint's parent).
+        var introParent = (RectTransform)hint.transform.parent;
+        var corners = new Vector3[4];
+        countdownText.rectTransform.GetWorldCorners(corners);
+        Vector3 center = introParent.InverseTransformPoint((corners[0] + corners[2]) * 0.5f);
+        intro = gameObject.AddComponent<RoundIntro>();
+        intro.Build(introParent, center, gm);
 
         indicators.AddRange(powerUpRow.GetComponentsInChildren<PowerUpIndicator>(true));
 
@@ -125,9 +126,10 @@ public class GameUI : MonoBehaviour
         bool inRound = state == GameManager.GameState.Countdown || state == GameManager.GameState.Playing;
 
         pauseButton.gameObject.SetActive(inRound);
-        countdownText.gameObject.SetActive(state == GameManager.GameState.Countdown);
-        hint.SetActive(state == GameManager.GameState.Countdown && gm.Score == 0 &&
-                       (SaveData.GamesPlayed < 3 || gm.IsLevels));
+        countdownText.gameObject.SetActive(state == GameManager.GameState.Countdown && !gm.WaitingForTap);
+        if (state == GameManager.GameState.Countdown && gm.WaitingForTap) intro.Show();
+        else if (state == GameManager.GameState.Countdown || state == GameManager.GameState.Playing) intro.FadeOut();
+        else intro.Hide();
 
         pausePanel.SetShown(state == GameManager.GameState.Paused);
 

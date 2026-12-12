@@ -38,12 +38,10 @@ public class SnakeView : MonoBehaviour
     [Tooltip("How round the corners are, in cells: 0 = sharp right angles, 0.5 = a full curve.")]
     [Range(0f, 0.5f)] public float cornerRadius = 0.5f;
 
-    [Tooltip("Side-to-side slither of the body, in cells (0 = none).")]
-    [Range(0f, 0.2f)] public float wiggle = 0.06f;
+    [Tooltip("Side-to-side slither of the body, in cells (0 = none). The head stays on the grid line.")]
+    [Range(0f, 0.3f)] public float wiggle = 0.14f;
     [Tooltip("Length of one slither wave, in cells.")]
-    public float wiggleWavelength = 4f;
-    [Tooltip("How fast the slither wave runs down the body.")]
-    public float wiggleSpeed = 6f;
+    public float wiggleWavelength = 5f;
 
     public SkinData Skin { get; private set; }
 
@@ -66,6 +64,10 @@ public class SnakeView : MonoBehaviour
     private bool dead;
     private float alpha = 1f;
     private float wiggleAmount;
+    // Cells moved this round: the slither wave is fixed to the board, so the
+    // body slides through it smoothly and it only moves when the snake does.
+    private float travelled;
+    private float lastProgress;
     private const int SamplesPerCell = 4;
 
     public Transform Head => head;
@@ -321,6 +323,8 @@ public class SnakeView : MonoBehaviour
     public void ResetVisuals()
     {
         angleInitialised = false;
+        travelled = 0f;
+        lastProgress = controller != null ? controller.Progress : 0f;
         pulse = flash = 0f;
         alpha = 1f;
         SetDead(false);
@@ -344,6 +348,11 @@ public class SnakeView : MonoBehaviour
         // Path parameter s: 0 = head cell, k = node k. The visible snake spans
         // [1 - t, n - t]: the head is t of the way from cell 1 to cell 0.
         float t = controller.Progress;
+        float dp = t - lastProgress;
+        if (dp < -0.5f) dp += 1f; // stepped into the next cell
+        if (dp > 0f) travelled += dp;
+        lastProgress = t;
+
         float sStart = 1f - t;
         float sEnd = n - t;
         float span = Mathf.Max(0.0001f, sEnd - sStart);
@@ -390,7 +399,10 @@ public class SnakeView : MonoBehaviour
         if (wiggle > 0f && wiggleAmount > 0f && tangent.sqrMagnitude > 0f)
         {
             float envelope = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.15f, 1.6f, s - sStart));
-            float wave = Mathf.Sin((s / Mathf.Max(0.5f, wiggleWavelength)) * Mathf.PI * 2f - Time.time * wiggleSpeed);
+            // Phase by place on the board (distance travelled minus distance
+            // from the head), not by time or cell index: no jumps on each step.
+            float place = travelled - (s - sStart);
+            float wave = Mathf.Sin(place / Mathf.Max(0.5f, wiggleWavelength) * Mathf.PI * 2f);
             Vector2 side = new Vector2(-tangent.y, tangent.x);
             p += side * (wave * wiggle * envelope * wiggleAmount);
         }

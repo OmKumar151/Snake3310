@@ -17,7 +17,8 @@ public static class ExtrasArtBuilder
         EditorApplication.delayCall += () =>
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
-            if (AssetDatabase.LoadAssetAtPath<ExtrasArt>(AssetPath) == null) Build();
+            var existing = AssetDatabase.LoadAssetAtPath<ExtrasArt>(AssetPath);
+            if (existing == null || existing.swipe == null) Build(); // missing, or from before the round intro
         };
     }
 
@@ -47,6 +48,9 @@ public static class ExtrasArtBuilder
         art.maze = S("Icons/icon_maze.png");
         art.board = S("Icons/icon_board.png");
         art.clock = S("Icons/icon_clock.png");
+        art.swipe = S("Icons/icon_swipe.png");
+        art.dpad = S("Icons/icon_dpad.png");
+        art.food = S("Food/food_apple.png");
         art.wall = S("Board/board_wall.png");
 
         if (isNew)

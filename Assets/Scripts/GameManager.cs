@@ -58,6 +58,12 @@ public class GameManager : MonoBehaviour
 
     public bool IsLevels => CurrentLevel != null;
 
+    /// <summary>
+    /// A new round shows the how-to-play card and waits here, before the
+    /// 3-2-1, until the player taps, swipes or presses a key.
+    /// </summary>
+    public bool WaitingForTap { get; private set; }
+
     /// <summary>Turns are only buffered while counting down or playing.</summary>
     public bool AcceptsInput => State == GameState.Playing || State == GameState.Countdown;
 
@@ -103,6 +109,7 @@ public class GameManager : MonoBehaviour
 
     private void OnEnable()
     {
+        SwipeInput.DirectionPressed += OnDirectionPressed;
         if (snake == null) return;
         snake.Stepped += OnSnakeStepped;
         snake.Died += OnSnakeDied;
@@ -110,6 +117,7 @@ public class GameManager : MonoBehaviour
 
     private void OnDisable()
     {
+        SwipeInput.DirectionPressed -= OnDirectionPressed;
         if (snake == null) return;
         snake.Stepped -= OnSnakeStepped;
         snake.Died -= OnSnakeDied;
@@ -136,7 +144,14 @@ public class GameManager : MonoBehaviour
         switch (State)
         {
             case GameState.Countdown:
-                TickCountdown();
+                if (WaitingForTap)
+                {
+                    if (TapToStartPressed()) StartCountdownAfterTap();
+                }
+                else
+                {
+                    TickCountdown();
+                }
                 break;
 
             case GameState.Playing:
@@ -255,8 +270,16 @@ public class GameManager : MonoBehaviour
         Services.LoadScene(Services.MenuScene);
     }
 
-    private void BeginCountdown()
+    private void BeginCountdown(bool afterTap = false)
     {
+        // A fresh round (or a pause before the first tap) waits for a tap.
+        if (!afterTap && (!resuming || WaitingForTap))
+        {
+            WaitingForTap = true;
+            SetState(GameState.Countdown);
+            return;
+        }
+
         float seconds = resuming ? Mathf.Min(countdownSeconds, 2f) : countdownSeconds;
 
         if (seconds <= 0f)
@@ -271,6 +294,41 @@ public class GameManager : MonoBehaviour
         SetState(GameState.Countdown);
         CountdownTick?.Invoke(countdownValue);
         AudioManager.Play(Sfx.Tick);
+    }
+
+    // A swipe, arrow key or D-pad press also starts the round (and turns).
+    private void OnDirectionPressed(Vector2Int dir)
+    {
+        if (State == GameState.Countdown && WaitingForTap) StartCountdownAfterTap();
+    }
+
+    private void StartCountdownAfterTap()
+    {
+        WaitingForTap = false;
+        resuming = false;
+        BeginCountdown(afterTap: true);
+    }
+
+    private static bool TapToStartPressed()
+    {
+        for (int i = 0; i < Input.touchCount; i++)
+        {
+            Touch t = Input.GetTouch(i);
+            if (t.phase == TouchPhase.Began && !OverUI(t.fingerId)) return true;
+        }
+        if (Input.touchCount == 0 && Input.GetMouseButtonDown(0) && !OverUI(-1)) return true;
+
+        // Keyboard / controller (Escape and P are pause, handled elsewhere).
+        return Input.anyKeyDown && !Input.GetMouseButtonDown(0) && !Input.GetMouseButtonDown(1)
+               && !Input.GetKeyDown(KeyCode.Escape) && !Input.GetKeyDown(KeyCode.P)
+               && !Input.GetKeyDown(KeyCode.Space);
+    }
+
+    private static bool OverUI(int pointerId)
+    {
+        var es = UnityEngine.EventSystems.EventSystem.current;
+        if (es == null) return false;
+        return pointerId < 0 ? es.IsPointerOverGameObject() : es.IsPointerOverGameObject(pointerId);
     }
 
     private void TickCountdown()

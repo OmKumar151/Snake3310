@@ -28,4 +28,7 @@ MonoBehaviour:
   maze: {fileID: 21300000, guid: 57ef624680f4f184fa3be9183544ae77, type: 3}
   board: {fileID: 21300000, guid: 4bb34a27d442afb44ac5532ae6c53513, type: 3}
   clock: {fileID: 21300000, guid: 02601e538a6ba264f906bd406e6b0ea5, type: 3}
+  swipe: {fileID: 21300000, guid: 1088da3724810b242916052e1c69b9af, type: 3}
+  dpad: {fileID: 21300000, guid: 6367ba4bc08e8164ba9aa9f93b95ba89, type: 3}
+  food: {fileID: 21300000, guid: 6eebf05022d12df43a9e69a6445cf42d, type: 3}
   wall: {fileID: 21300000, guid: d0aec1bc2f03fcb44bc97a49a4100a05, type: 3}

@@ -26,6 +26,9 @@ public class ExtrasArt : ScriptableObject
     public Sprite maze;
     public Sprite board;
     public Sprite clock;
+    public Sprite swipe;
+    public Sprite dpad;
+    public Sprite food;
 
     [Header("Board")]
     [Tooltip("Block drawn on every maze wall cell, tinted by the board theme.")]
