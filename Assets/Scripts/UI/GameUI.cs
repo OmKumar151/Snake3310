@@ -132,7 +132,9 @@ public class GameUI : MonoBehaviour
         bool inRound = state == GameManager.GameState.Countdown || state == GameManager.GameState.Playing;
 
         pauseButton.gameObject.SetActive(inRound);
-        countdownText.gameObject.SetActive(state == GameManager.GameState.Countdown && !gm.WaitingForTap);
+        // When play starts the text stays up for "GO!", which hides itself (FadeOutGo).
+        if (state != GameManager.GameState.Playing)
+            countdownText.gameObject.SetActive(state == GameManager.GameState.Countdown && !gm.WaitingForTap);
         if (state == GameManager.GameState.Countdown && gm.WaitingForTap) intro.Show();
         else if (state == GameManager.GameState.Countdown || state == GameManager.GameState.Playing) intro.FadeOut();
         else intro.Hide();

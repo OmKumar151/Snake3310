@@ -44,6 +44,7 @@ public static class SaveData
     private const string GamesPlayedKey = "games_played";
     private const string ModeKey = "mode";
     private const string AvatarKey = "profile_avatar";
+    private const string NameKey = "profile_name";
     private const string ModifiedKey = "save_modified";
     private const string DailyStreakKey = "daily_streak";
     private const string DailyLastKey = "daily_last_day";
@@ -226,6 +227,25 @@ public static class SaveData
             Touch();
             PlayerPrefs.Save();
             AvatarChanged?.Invoke();
+        }
+    }
+
+    public const int MaxNameLength = 16;
+
+    /// <summary>
+    /// The name the player typed in their profile; empty = use the Google Play
+    /// name. Kept on this phone only: it is not in the cloud save's keys below
+    /// and never sent anywhere, which the privacy policy promises.
+    /// </summary>
+    public static string ProfileName
+    {
+        get => PlayerPrefs.GetString(NameKey, "");
+        set
+        {
+            string name = (value ?? "").Trim();
+            if (name.Length > MaxNameLength) name = name.Substring(0, MaxNameLength).TrimEnd();
+            PlayerPrefs.SetString(NameKey, name);
+            PlayerPrefs.Save();
         }
     }
 

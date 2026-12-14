@@ -64,6 +64,7 @@ public class MenuUI : MonoBehaviour
 
     private GameMode mode;
     private ExtrasMenu extras;
+    private ProfileNameField nameField;
 
     // Auto-open the daily popup only once per app launch, not on every return to the menu.
     private static bool dailyShownThisRun;
@@ -105,6 +106,7 @@ public class MenuUI : MonoBehaviour
         // Level select, achievements and board themes (built in code).
         extras = gameObject.AddComponent<ExtrasMenu>();
         extras.Build(this);
+        nameField = ProfileNameField.Build(profileNameText, RefreshProfile);
 
         SaveData.CoinsChanged += RefreshCoins;
         SaveData.AvatarChanged += RefreshProfile;
@@ -298,10 +300,11 @@ public class MenuUI : MonoBehaviour
         ShowAvatar(profileAvatar, usePhoto, photo, skin);
         ShowAvatar(profileBigAvatar, usePhoto, photo, skin);
 
-        if (profileNameText != null)
-            profileNameText.text = signedIn && !string.IsNullOrEmpty(services.PlayerName)
-                ? services.PlayerName
-                : "GUEST";
+        string googleName = signedIn && !string.IsNullOrEmpty(services.PlayerName)
+            ? services.PlayerName
+            : "GUEST";
+        if (nameField != null) nameField.Refresh(googleName);
+        else if (profileNameText != null) profileNameText.text = googleName;
 
         if (profileStatusText != null)
             profileStatusText.text = signedIn

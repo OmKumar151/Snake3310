@@ -53,6 +53,7 @@ public class SnakeController : MonoBehaviour
     private bool stalled;
     private float stallTimer;
     private bool turnDeferred;
+    private float speedFactor = 1f;
 
     /// <summary>The snake only moves while this is true.</summary>
     public bool Running { get; set; }
@@ -64,7 +65,17 @@ public class SnakeController : MonoBehaviour
     public bool Ghost { get; set; }
 
     /// <summary>Multiplies the time per step (above 1 = slower).</summary>
-    public float SpeedFactor { get; set; } = 1f;
+    public float SpeedFactor
+    {
+        get => speedFactor;
+        set
+        {
+            // Keep the place within the current step, so the snake doesn't
+            // jump when slow motion starts or ends halfway between cells.
+            if (speedFactor > 0f) moveTimer *= value / speedFactor;
+            speedFactor = value;
+        }
+    }
 
     public bool IsDead { get; private set; }
     public int Length => cells.Count;
@@ -107,7 +118,8 @@ public class SnakeController : MonoBehaviour
 
         // A long frame could cover more than one step; keep the grid honest.
         int guard = 0;
-        while (moveTimer >= StepDuration && !IsDead && guard++ < 4)
+        // (Running turns off when a step ends the round, e.g. a level is won.)
+        while (moveTimer >= StepDuration && !IsDead && Running && guard++ < 4)
         {
             moveTimer -= StepDuration;
             if (TryStep()) continue;

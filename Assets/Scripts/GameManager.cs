@@ -136,7 +136,6 @@ public class GameManager : MonoBehaviour
 
     private void Start()
     {
-        Board.Instance.SetWrapLook(Mode == GameMode.NoWalls);
         StartRound();
     }
 
@@ -223,6 +222,10 @@ public class GameManager : MonoBehaviour
         coinsPaid = foodsRecorded = goldenRecorded = powerUpsRecorded = 0;
         ScoreChanged?.Invoke(Score, 0);
 
+        // Undo the last round's red crash frame and the pause menu's quiet music.
+        Board.Instance.SetWrapLook(Mode == GameMode.NoWalls);
+        AudioManager.SetMusicDucked(false);
+
         ClearPowerUps(silent: true);
         powerUpTimer = UnityEngine.Random.Range(Config.powerUpInterval.x, Config.powerUpInterval.y) * 0.6f;
 
@@ -267,6 +270,7 @@ public class GameManager : MonoBehaviour
     {
         if (!CanContinue) return;
         continued = true;
+        Board.Instance.SetWrapLook(Mode == GameMode.NoWalls);
 
         snake.Revive();
         snakeView.ResetVisuals();

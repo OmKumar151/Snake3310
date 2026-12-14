@@ -365,20 +365,25 @@ public class ExtrasMenu : MonoBehaviour
         else
         {
             AudioManager.Play(Sfx.Error);
-            StartCoroutine(Shake(card));
+            // One shake at a time, or the card would drift from its place.
+            if (!shaking) StartCoroutine(Shake(card));
         }
     }
 
-    private static System.Collections.IEnumerator Shake(RectTransform rt)
+    private bool shaking;
+
+    private System.Collections.IEnumerator Shake(RectTransform rt)
     {
+        shaking = true;
         Vector2 start = rt.anchoredPosition;
         for (float t = 0f; t < 0.3f; t += Time.unscaledDeltaTime)
         {
-            if (rt == null) yield break;
+            if (rt == null) break;
             rt.anchoredPosition = start + new Vector2(Mathf.Sin(t * 60f) * 12f * (1f - t / 0.3f), 0f);
             yield return null;
         }
         if (rt != null) rt.anchoredPosition = start;
+        shaking = false;
     }
 
     private readonly Dictionary<string, Texture2D> previews = new Dictionary<string, Texture2D>();

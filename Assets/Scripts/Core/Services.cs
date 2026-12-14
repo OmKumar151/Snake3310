@@ -64,6 +64,7 @@ public class Services : MonoBehaviour
     private bool cloudBusy;
     private bool dirty;
     private string pendingImport;
+    private string loadingScene; // scene being loaded, null when none
 
     private void Awake()
     {
@@ -137,6 +138,7 @@ public class Services : MonoBehaviour
     private IEnumerator LoadRoutine(string sceneName)
     {
         loading = true;
+        loadingScene = sceneName;
         fader.blocksRaycasts = true;
         SetProgress(0f, true);
 
@@ -166,6 +168,7 @@ public class Services : MonoBehaviour
 
         fader.blocksRaycasts = false;
         loading = false;
+        loadingScene = null;
     }
 
     private void SetProgress(float value, bool instant)
@@ -266,6 +269,9 @@ public class Services : MonoBehaviour
 
     private void UploadIfDirty()
     {
+        // A cloud save waiting to be restored must not be overwritten first.
+        if (pendingImport != null) return;
+
         if (dirty && IsSignedIn && PlayerPrefs.GetInt(SyncedOnceKey, 0) == 1)
             Upload();
     }
@@ -279,6 +285,7 @@ public class Services : MonoBehaviour
     // Restores the cloud copy, then reloads the menu so everything shows it.
     private void ApplyCloudSave(string json)
     {
+        MarkSynced();
         if (!SaveData.Import(json)) return;
         dirty = false;
         StartCoroutine(ReloadMenuWhenFree());
@@ -384,7 +391,6 @@ public class Services : MonoBehaviour
         // so default settings written at launch can't replace real progress.
         // After that, whichever copy changed last wins.
         bool useCloud = !syncedBefore || cloudTime > SaveData.LastModified;
-        MarkSynced();
 
         if (!useCloud)
         {
@@ -392,9 +398,18 @@ public class Services : MonoBehaviour
             return;
         }
 
-        // Never pull the player out of a game; restore on the menu.
-        if (SceneManager.GetActiveScene().name == MenuScene) ApplyCloudSave(json);
-        else pendingImport = json;
+        // Never pull the player out of a game (or one that is just loading);
+        // restore on the menu. Only then does this phone count as synced, so if
+        // the app is closed before that, the cloud still wins next time.
+        bool onMenu = SceneManager.GetActiveScene().name == MenuScene &&
+                      (loadingScene == null || loadingScene == MenuScene);
+        if (onMenu) ApplyCloudSave(json);
+        else
+        {
+            pendingImport = json;
+            PlayerPrefs.SetInt(SyncedOnceKey, 0);
+            PlayerPrefs.Save();
+        }
     }
 
     private void Upload()

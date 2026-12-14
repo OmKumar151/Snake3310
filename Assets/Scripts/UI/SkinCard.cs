@@ -62,12 +62,32 @@ public class SkinCard : MonoBehaviour
         }
     }
 
-    public void Shake() => StartCoroutine(ShakeRoutine());
+    private Coroutine shake;
+    private Vector2 shakeHome;
+
+    public void Shake()
+    {
+        // Tapped again mid-shake: start over from the button's real place,
+        // so it can't drift away from it.
+        StopShake();
+        shakeHome = ((RectTransform)actionButton.transform).anchoredPosition;
+        shake = StartCoroutine(ShakeRoutine());
+    }
+
+    private void OnDisable() => StopShake();
+
+    private void StopShake()
+    {
+        if (shake == null) return;
+        StopCoroutine(shake);
+        shake = null;
+        ((RectTransform)actionButton.transform).anchoredPosition = shakeHome;
+    }
 
     private IEnumerator ShakeRoutine()
     {
         var rt = (RectTransform)actionButton.transform;
-        Vector2 start = rt.anchoredPosition;
+        Vector2 start = shakeHome;
 
         for (float t = 0f; t < 0.3f; t += Time.unscaledDeltaTime)
         {
@@ -76,5 +96,6 @@ public class SkinCard : MonoBehaviour
         }
 
         rt.anchoredPosition = start;
+        shake = null;
     }
 }

@@ -374,9 +374,10 @@ public class SnakeView : MonoBehaviour
             {
                 Vector2 d = EdgeDir(k);
                 float u = (half - sStart) / span;
-                AddPoint(board.GridToWorld((Vector2)nodes[k] + d * 0.5f), u);
+                Vector2 slither = SlitherAt(half, sStart, d);
+                AddPoint(board.GridToWorld((Vector2)nodes[k] + d * 0.5f + slither), u);
                 BreakPiece();
-                AddPoint(board.GridToWorld((Vector2)nodes[k + 1] - d * 0.5f), u);
+                AddPoint(board.GridToWorld((Vector2)nodes[k + 1] - d * 0.5f + slither), u);
             }
 
             if (s2 > s) AddSample(board, s2, sStart, span);
@@ -394,20 +395,24 @@ public class SnakeView : MonoBehaviour
         float u = (s - sStart) / span;
         Vector2 p = PointAt(s, out Vector2 tangent);
 
-        // Slither: a small sideways wave that runs down the body. None at the
-        // head, so the head stays exactly on its path.
-        if (wiggle > 0f && wiggleAmount > 0f && tangent.sqrMagnitude > 0f)
-        {
-            float envelope = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.15f, 1.6f, s - sStart));
-            // Phase by place on the board (distance travelled minus distance
-            // from the head), not by time or cell index: no jumps on each step.
-            float place = travelled - (s - sStart);
-            float wave = Mathf.Sin(place / Mathf.Max(0.5f, wiggleWavelength) * Mathf.PI * 2f);
-            Vector2 side = new Vector2(-tangent.y, tangent.x);
-            p += side * (wave * wiggle * envelope * wiggleAmount);
-        }
+        AddPoint(board.GridToWorld(p + SlitherAt(s, sStart, tangent)), u);
+    }
 
-        AddPoint(board.GridToWorld(p), u);
+    /// <summary>
+    /// Slither: a small sideways wave that runs down the body. None at the
+    /// head, so the head stays exactly on its path.
+    /// </summary>
+    private Vector2 SlitherAt(float s, float sStart, Vector2 tangent)
+    {
+        if (wiggle <= 0f || wiggleAmount <= 0f) return Vector2.zero;
+
+        float envelope = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.15f, 1.6f, s - sStart));
+        // Phase by place on the board (distance travelled minus distance
+        // from the head), not by time or cell index: no jumps on each step.
+        float place = travelled - (s - sStart);
+        float wave = Mathf.Sin(place / Mathf.Max(0.5f, wiggleWavelength) * Mathf.PI * 2f);
+        Vector2 side = new Vector2(-tangent.y, tangent.x);
+        return side * (wave * wiggle * envelope * wiggleAmount);
     }
 
     /// <summary>Unit step from node k toward node k+1 (handles wrapping).</summary>
@@ -430,11 +435,13 @@ public class SnakeView : MonoBehaviour
         return Mathf.Abs(delta.x) + Mathf.Abs(delta.y) > 1;
     }
 
-    /// <summary>A node where the body turns (not across a wrapped wall).</summary>
+    /// <summary>
+    /// A node where the body turns. The curve stays inside the node's own cell,
+    /// so it also works right next to a wrapped edge.
+    /// </summary>
     private bool IsCorner(int m)
     {
         if (m < 1 || m > nodes.Count - 2) return false;
-        if (IsWrapped(m - 1) || IsWrapped(m)) return false;
 
         Vector2 a = EdgeDir(m - 1), b = EdgeDir(m);
         return a != Vector2.zero && b != Vector2.zero && a != b;
@@ -467,7 +474,10 @@ public class SnakeView : MonoBehaviour
         Vector2 d = EdgeDir(k);
         tangent = d;
 
-        return f <= 0.5f
+        // Exactly halfway (f = 0.5) must count as the far cell: on a wrapped edge
+        // the near cell is on the other side of the board, and using it there
+        // would draw a streak right across the screen.
+        return f < 0.5f
             ? (Vector2)nodes[k] + d * f
             : (Vector2)nodes[k + 1] - d * (1f - f);
     }
