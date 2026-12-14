@@ -285,6 +285,14 @@ public class SnakeController : MonoBehaviour
         tailFrom = cells[cells.Count - 1] - direction;
     }
 
+    /// <summary>Back to the start, short again, but as fast as it was when it crashed.</summary>
+    public void Revive()
+    {
+        float delay = moveDelay;
+        ResetSnake();
+        moveDelay = delay;
+    }
+
     /// <summary>Length of the snake at the start of a round.</summary>
     public int StartLength(Board board) => Mathf.Clamp(startLength, 2, board.width - 2);
 

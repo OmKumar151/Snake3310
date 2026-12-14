@@ -83,6 +83,7 @@ public class Services : MonoBehaviour
         Input.multiTouchEnabled = true;
 
         if (audioManager != null) audioManager.Init();
+        gameObject.AddComponent<Ads>();
 
         SaveData.Changed += OnSaveChanged;
         SceneManager.sceneLoaded += OnSceneLoaded;

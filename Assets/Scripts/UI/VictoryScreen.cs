@@ -16,7 +16,7 @@ public class VictoryScreen : MonoBehaviour
     private TMP_Text title, subtitle, timeText, hintText, coinsText, bonusText;
     private RectTransform starRow, timeRow;
     private Image[] stars;
-    private Button nextButton, replayButton, menuButton;
+    private Button nextButton, replayButton, menuButton, doubleButton;
     private Coroutine routine;
     private ExtrasArt art;
     private GameManager gm;
@@ -69,9 +69,13 @@ public class VictoryScreen : MonoBehaviour
         menuButton = UiKit.PillButton(card, "MenuButton", "MENU", art.home, Theme.SurfaceLight, Theme.Text,
             UiKit.Bottom, new Vector2(165, 50), new Vector2(310, 120), 44);
 
-        nextButton.onClick.AddListener(NextLevel);
-        replayButton.onClick.AddListener(gm.RestartGame);
-        menuButton.onClick.AddListener(gm.GoToMenu);
+        nextButton.onClick.AddListener(() => Ads.BetweenRounds(NextLevel));
+        replayButton.onClick.AddListener(() => Ads.BetweenRounds(gm.RestartGame));
+        menuButton.onClick.AddListener(() => Ads.BetweenRounds(gm.GoToMenu));
+
+        doubleButton = UiKit.PillButton(card, "DoubleAdButton", "2X COINS (AD)", art.coin, Theme.Yellow, Theme.Ink,
+            UiKit.Bottom, new Vector2(0, 388), new Vector2(640, 100), 42);
+        doubleButton.onClick.AddListener(DoubleCoins);
 
         // Confetti falls over everything, without catching taps.
         confetti = UiKit.Rect("Confetti", panel.transform);
@@ -98,6 +102,8 @@ public class VictoryScreen : MonoBehaviour
         hintText.color = !level && gm.IsNewBest ? Theme.Yellow : Theme.TextDim;
 
         coinsText.text = "+" + gm.CoinsEarned;
+        doubleButton.interactable = true;
+        doubleButton.gameObject.SetActive(Ads.RewardedReady && gm.CanDoubleCoins);
         bonusText.text = gm.FirstClear ? "includes +" + gm.LevelReward + " for the first clear" : "";
 
         // The main button: next level when there is one, otherwise replay.
@@ -121,6 +127,21 @@ public class VictoryScreen : MonoBehaviour
         routine = null;
         for (int i = confetti.childCount - 1; i >= 0; i--) Destroy(confetti.GetChild(i).gameObject);
         panel.Hide();
+    }
+
+    private void DoubleCoins()
+    {
+        doubleButton.interactable = false;
+        Ads.ShowRewarded(earned =>
+        {
+            doubleButton.gameObject.SetActive(false);
+            if (!earned) return;
+
+            gm.DoubleCoins();
+            coinsText.text = "+" + gm.CoinsEarned;
+            bonusText.text = "";
+            AudioManager.Play(Sfx.Coin);
+        });
     }
 
     private void NextLevel()

@@ -58,6 +58,13 @@ public class GameManager : MonoBehaviour
 
     public bool IsLevels => CurrentLevel != null;
 
+    /// <summary>The round's coins were doubled by watching an ad.</summary>
+    public bool CoinsDoubled { get; private set; }
+
+    /// <summary>A crashed round can be continued once, by watching an ad.</summary>
+    public bool CanContinue => State == GameState.GameOver && !LevelWon && !BoardCleared && !continued && !CoinsDoubled;
+    public bool CanDoubleCoins => State == GameState.GameOver && CoinsEarned > 0 && !CoinsDoubled;
+
     /// <summary>
     /// A new round shows the how-to-play card and waits here, before the
     /// 3-2-1, until the player taps, swipes or presses a key.
@@ -82,6 +89,10 @@ public class GameManager : MonoBehaviour
     private bool resuming;
     private int goldenEaten;
     private int powerUpsTaken;
+
+    // What EndRound has already paid and recorded: a continued round ends twice.
+    private bool continued;
+    private int coinsPaid, foodsRecorded, goldenRecorded, powerUpsRecorded;
 
     private GameConfig Config => GameConfig.Instance;
 
@@ -207,6 +218,9 @@ public class GameManager : MonoBehaviour
         RoundTime = 0f;
         goldenEaten = 0;
         powerUpsTaken = 0;
+        continued = false;
+        CoinsDoubled = false;
+        coinsPaid = foodsRecorded = goldenRecorded = powerUpsRecorded = 0;
         ScoreChanged?.Invoke(Score, 0);
 
         ClearPowerUps(silent: true);
@@ -244,6 +258,32 @@ public class GameManager : MonoBehaviour
     }
 
     public void RestartGame() => StartRound();
+
+    /// <summary>
+    /// Carries on after a crash, keeping the score and speed. The snake goes
+    /// back to its start position and length, which is always a safe place.
+    /// </summary>
+    public void ContinueRound()
+    {
+        if (!CanContinue) return;
+        continued = true;
+
+        snake.Revive();
+        snakeView.ResetVisuals();
+        pickups.ClearAll();
+        pickups.SpawnFood();
+
+        resuming = false;
+        BeginCountdown();
+    }
+
+    public void DoubleCoins()
+    {
+        if (!CanDoubleCoins) return;
+        CoinsDoubled = true;
+        SaveData.AddCoins(CoinsEarned);
+        CoinsEarned *= 2;
+    }
 
     public void PauseGame()
     {
@@ -483,12 +523,17 @@ public class GameManager : MonoBehaviour
         }
 
         CoinsEarned = Score * Config.coinsPerPoint + LevelReward;
-        if (CoinsEarned > 0) SaveData.AddCoins(CoinsEarned);
+        if (CoinsEarned > coinsPaid) SaveData.AddCoins(CoinsEarned - coinsPaid);
+        coinsPaid = CoinsEarned;
 
-        SaveData.GamesPlayed++;
+        if (!continued) SaveData.GamesPlayed++;
         PlayerPrefs.Save();
 
-        Achievements.RecordRound(FoodsEaten, goldenEaten, powerUpsTaken, snake.Length, Score);
+        Achievements.RecordRound(FoodsEaten - foodsRecorded, goldenEaten - goldenRecorded,
+            powerUpsTaken - powerUpsRecorded, snake.Length, Score);
+        foodsRecorded = FoodsEaten;
+        goldenRecorded = goldenEaten;
+        powerUpsRecorded = powerUpsTaken;
 
         SetState(GameState.GameOver);
     }

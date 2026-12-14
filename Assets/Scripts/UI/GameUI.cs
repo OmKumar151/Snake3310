@@ -53,6 +53,11 @@ public class GameUI : MonoBehaviour
     private VictoryScreen victory;
     private RoundIntro intro;
 
+    // "Watch an ad" buttons on the game-over card (built in code).
+    private Button continueButton, doubleButton;
+    private bool adRowShown;
+    private const float AdRowHeight = 150f;
+
     // Awake (not Start): GameManager runs earlier and starts the first
     // countdown in its Start, so we must be subscribed before that.
     private void Awake()
@@ -67,8 +72,9 @@ public class GameUI : MonoBehaviour
         resumeButton.onClick.AddListener(gm.ResumeGame);
         pauseRestartButton.onClick.AddListener(gm.RestartGame);
         pauseHomeButton.onClick.AddListener(gm.GoToMenu);
-        againButton.onClick.AddListener(gm.RestartGame);
-        overHomeButton.onClick.AddListener(gm.GoToMenu);
+        againButton.onClick.AddListener(() => Ads.BetweenRounds(gm.RestartGame));
+        overHomeButton.onClick.AddListener(() => Ads.BetweenRounds(gm.GoToMenu));
+        BuildAdButtons();
 
         dpad.SetActive(SaveData.Controls == ControlScheme.DPad);
         // The old one-line hint is replaced by the round intro card below.
@@ -212,6 +218,7 @@ public class GameUI : MonoBehaviour
         newBestBadge.SetActive(gm.IsNewBest);
         coinsEarnedText.text = "+" + gm.CoinsEarned;
 
+        RefreshAdButtons(true);
         gameOverPanel.Show();
 
         if (gm.IsNewBest) AudioManager.Play(Sfx.NewBest);
@@ -226,6 +233,73 @@ public class GameUI : MonoBehaviour
 
         finalScoreText.text = gm.Score.ToString();
         resultRoutine = null;
+    }
+
+    // ---------------- AD BUTTONS ----------------
+
+    private void BuildAdButtons()
+    {
+        var again = (RectTransform)againButton.transform;
+        Vector2 pos = new Vector2(0f, again.anchoredPosition.y + again.rect.height * (1f - again.pivot.y) + 30f);
+        ExtrasArt art = ExtrasArt.Instance;
+        if (art == null) return;
+
+        continueButton = UiKit.PillButton(again.parent, "ContinueAdButton", "CONTINUE (AD)", art.play,
+            Theme.Cyan, Theme.Ink, UiKit.Bottom, pos, new Vector2(400, 120), 36);
+        doubleButton = UiKit.PillButton(again.parent, "DoubleAdButton", "2X COINS (AD)", art.coin,
+            Theme.Yellow, Theme.Ink, UiKit.Bottom, pos, new Vector2(400, 120), 36);
+
+        continueButton.onClick.AddListener(() => Watch(gm.ContinueRound));
+        doubleButton.onClick.AddListener(() => Watch(() =>
+        {
+            gm.DoubleCoins();
+            coinsEarnedText.text = "+" + gm.CoinsEarned;
+            AudioManager.Play(Sfx.Coin);
+        }));
+
+        continueButton.gameObject.SetActive(false);
+        doubleButton.gameObject.SetActive(false);
+    }
+
+    private void Watch(System.Action reward)
+    {
+        // One ad per result: neither offer can be tapped again.
+        continueButton.interactable = doubleButton.interactable = false;
+        Ads.ShowRewarded(earned =>
+        {
+            if (earned) reward();
+            if (gm.State == GameManager.GameState.GameOver) RefreshAdButtons(false);
+        });
+    }
+
+    /// <summary>Shows the offers that apply; the card is taller while there are any.</summary>
+    private void RefreshAdButtons(bool offer)
+    {
+        if (continueButton == null) return;
+
+        bool canContinue = offer && Ads.RewardedReady && gm.CanContinue;
+        bool canDouble = offer && Ads.RewardedReady && gm.CanDoubleCoins;
+
+        continueButton.interactable = doubleButton.interactable = true;
+        continueButton.gameObject.SetActive(canContinue);
+        doubleButton.gameObject.SetActive(canDouble);
+        SetX(continueButton, canDouble ? -210f : 0f);
+        SetX(doubleButton, canContinue ? 210f : 0f);
+
+        bool show = canContinue || canDouble;
+        if (show == adRowShown) return;
+        adRowShown = show;
+
+        var grow = new Vector2(0f, show ? AdRowHeight : -AdRowHeight);
+        var card = (RectTransform)againButton.transform.parent;
+        card.sizeDelta += grow;
+        if (card.parent is RectTransform fit && fit.GetComponent<FitInParent>() != null) fit.sizeDelta += grow;
+    }
+
+    private static void SetX(Button b, float x)
+    {
+        var rt = (RectTransform)b.transform;
+        rt.anchoredPosition = new Vector2(x, rt.anchoredPosition.y);
     }
 
     private bool TryShowVictory()

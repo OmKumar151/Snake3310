@@ -44,7 +44,6 @@ MADE FOR PHONES
 
 PLAY ANYWHERE
 • Works offline
-• No ads
 • Optional Google Play Games sign-in saves your progress to your account, so it follows you to a new phone
 
 Fill the whole board to win. Can you clear it?
@@ -58,7 +57,7 @@ Fill the whole board to win. Can you clear it?
 | App or game | Game |
 | Category | Arcade (or Casual) |
 | Free or paid | Free |
-| Contains ads | No |
+| Contains ads | Yes (Google AdMob) |
 | Tags (pick up to 5 in Console) | e.g. Arcade, Casual, Snake, Offline, Single player |
 | Contact email | Required: your support email |
 | Website | Optional |
@@ -86,17 +85,30 @@ Made by `Tools/generate_assets.py` (`store_graphics()`).
 
 ## Data safety form answers
 
-The game itself sends nothing anywhere. **Google Play Games Services** (sign-in and cloud save) does, when the player is signed in, so it must be declared:
+The game has no servers of its own, but data sent by Google's SDKs must be declared: **AdMob** (ads) and **Play Games Services** (sign-in and cloud save).
 
 - Does your app collect or share any of the required user data types? **Yes**
-- Data types, all **collected, not shared**, used for **App functionality** and **Account management**, **optional** (the game works signed out):
-  - Personal info: **Name** (the Play Games display name, shown on the profile screen)
-  - Personal info: **User IDs** (the Play Games player ID)
-  - App activity: **Other user-generated content / In-app actions** (saved progress: coins, best scores, level stars, achievements, unlocked skins and board themes, settings)
-- Is all user data encrypted in transit? **Yes** (Google Play Games uses HTTPS)
-- Do you provide a way for users to request data deletion? **Yes**: players can delete their Play Games data in the Google Play Games app or at https://myaccount.google.com; uninstalling deletes local progress.
+- Is all user data encrypted in transit? **Yes**
+- Can users create an account in the app? **No**; they can sign in with an existing Google Play Games account
+- Can users request that their data is deleted? **Yes**: Play Games data through their Play Games profile or Google Account
+- Advertising ID declaration: **Yes**, for **Advertising or marketing**, **Analytics** and **Fraud prevention**
 
-Check against Google's current guidance before submitting: https://developer.android.com/games/pgs/data-safety
+"Ads purposes" below means Advertising or marketing, Analytics, and Fraud prevention, security and compliance. Nothing is processed ephemerally.
+
+| Data type | Collected / shared | Required or optional | Purpose |
+|---|---|---|---|
+| Location: **Approximate location** | Both | Required | Ads purposes |
+| Personal info: **Name** | Collected | Optional | App functionality, Account management |
+| Personal info: **User IDs** | Collected | Optional | App functionality, Account management |
+| App activity: **App interactions** | Both | Required | Ads purposes |
+| App activity: **Other actions** (cloud save) | Collected | Optional | App functionality |
+| App info and performance: **Crash logs** | Both | Required | Ads purposes |
+| App info and performance: **Diagnostics** | Both | Required | Ads purposes |
+| **Device or other IDs** | Both | Required | Ads purposes |
+
+Sources, recheck when an SDK is updated:
+- https://developers.google.com/admob/android/privacy/play-data-disclosure
+- https://developer.android.com/games/pgs/data-collection
 
 ## Content rating questionnaire (IARC)
 

@@ -99,7 +99,28 @@ public class SettingsUI : MonoBehaviour
         Refresh(true);
     }
 
-    private void OnEnable() => Refresh(true);
+    private void OnEnable()
+    {
+        Refresh(true);
+        if (!hasAdPrivacy && Ads.PrivacyOptionsRequired) AddAdPrivacyButton();
+    }
+
+    private bool hasAdPrivacy;
+
+    // Where the law requires it (UK, EU...), players can change their ad consent here.
+    private void AddAdPrivacyButton()
+    {
+        hasAdPrivacy = true;
+        const float height = 120f;
+
+        var card = (RectTransform)transform;
+        card.sizeDelta += new Vector2(0f, height);
+        if (card.parent is RectTransform fit && fit.GetComponent<FitInParent>() != null)
+            fit.sizeDelta += new Vector2(0f, height);
+
+        UiKit.PillButton(card, "AdPrivacyButton", "AD PRIVACY", null, Theme.SurfaceLight, Theme.Text,
+            UiKit.Bottom, new Vector2(0f, 40f), new Vector2(460f, 90f), 38).onClick.AddListener(Ads.ShowPrivacyOptions);
+    }
 
     private void Refresh(bool instant)
     {
