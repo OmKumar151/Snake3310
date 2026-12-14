@@ -23,8 +23,8 @@ public class Ads : MonoBehaviour
     // Ad unit ids from admob.google.com. While one is empty, Google's sample
     // ad is shown instead. The AdMob APP id goes in Unity under
     // Assets > Google Mobile Ads > Settings.
-    private const string RewardedId = "";
-    private const string BetweenRoundsId = "";
+    private const string RewardedId = "ca-app-pub-4662587833395933/1483804066";
+    private const string BetweenRoundsId = "ca-app-pub-4662587833395933/7905742188";
 
     private const string SampleRewardedId = "ca-app-pub-3940256099942544/5224354917";
     private const string SampleBetweenRoundsId = "ca-app-pub-3940256099942544/1033173712";
@@ -117,9 +117,9 @@ public class Ads : MonoBehaviour
 
     private void OnDestroy()
     {
+        // Only happens when the game closes, which frees the ads too. (Destroying
+        // them here makes the editor's placeholder ads leave an object behind.)
         if (instance == this) instance = null;
-        rewarded?.Destroy();
-        betweenRounds?.Destroy();
     }
 
     private void Update()
