@@ -52,6 +52,9 @@ public class MenuSnakeDecor : MonoBehaviour
         view.headSize = baseHead * k;
     }
 
+    /// <summary>Fit again on the next frame (the area changed size, e.g. for the banner ad).</summary>
+    public void Refit() => fittedScreen = default;
+
     // Centre on the layout area and scale the whole snake to fit inside it.
     private void FitToArea()
     {

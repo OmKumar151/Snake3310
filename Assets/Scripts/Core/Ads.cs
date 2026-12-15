@@ -4,6 +4,7 @@ using System.Collections.Concurrent;
 using GoogleMobileAds.Api;
 using GoogleMobileAds.Ump.Api;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 /// <summary>
 /// Google AdMob ads. Added to the Services object, so it lives for the whole
@@ -29,16 +30,16 @@ public class Ads : MonoBehaviour
     private const string RewardedId = "ca-app-pub-4662587833395933/1483804066";
     private const string BetweenRoundsId = "ca-app-pub-4662587833395933/7905742188";
 
-    // Banner unit (type "Banner" in AdMob). While empty, test builds show
-    // Google's sample banner and release builds show no banner at all.
-    private const string BannerId = "";
+    // Banner unit (type "Banner" in AdMob). Test builds still show Google's
+    // sample banner (see UnitId); empty = no banner in release builds.
+    private const string BannerId = "ca-app-pub-4662587833395933/9857489232";
 
     private const string SampleRewardedId = "ca-app-pub-3940256099942544/5224354917";
     private const string SampleBetweenRoundsId = "ca-app-pub-3940256099942544/1033173712";
     private const string SampleBannerId = "ca-app-pub-3940256099942544/9214589741";
 
-    private const int RoundsPerAd = 3;
-    private const float MinSecondsBetweenAds = 90f;
+    private const int RoundsPerAd = 2;
+    private const float MinSecondsBetweenAds = 60f;
     private const float AdLifetime = 55f * 60f; // Google's ads expire after an hour
 
     private static Ads instance;
@@ -53,6 +54,8 @@ public class Ads : MonoBehaviour
 
     private BannerView banner;
     private bool bannerLoaded, bannerWanted;
+    private float bannerHeight; // pixels, measured when the banner loads
+    private int bannerReloads;
     private int bannerFails;
 
     private bool started, showing, earned;
@@ -86,8 +89,7 @@ public class Ads : MonoBehaviour
     /// Height of the bottom banner in screen pixels; 0 while none has loaded.
     /// The board reads it when a round's scene opens and leaves room for it.
     /// </summary>
-    public static float BannerHeight =>
-        instance != null && instance.bannerLoaded ? instance.banner.GetHeightInPixels() : 0f;
+    public static float BannerHeight => instance != null && instance.bannerLoaded ? instance.bannerHeight : 0f;
 
     /// <summary>Shows or hides the bottom banner (it stays loaded either way).</summary>
     public static void ShowBanner(bool show)
@@ -122,6 +124,7 @@ public class Ads : MonoBehaviour
         }
 
         instance = this;
+        if (Application.isEditor) SceneManager.sceneLoaded += RenewEditorBanner;
         lastAdTime = Time.realtimeSinceStartup;
 
         ConsentInformation.Update(new ConsentRequestParameters(), error => mainThread.Enqueue(() =>
@@ -147,6 +150,7 @@ public class Ads : MonoBehaviour
         // Only happens when the game closes, which frees the ads too. (Destroying
         // them here makes the editor's placeholder ads leave an object behind.)
         if (instance == this) instance = null;
+        SceneManager.sceneLoaded -= RenewEditorBanner;
     }
 
     private void Update()
@@ -257,6 +261,10 @@ public class Ads : MonoBehaviour
         if (roundsSinceAd < RoundsPerAd || now - lastAdTime < MinSecondsBetweenAds ||
             betweenRounds == null || !betweenRounds.CanShowAd() || now - betweenRoundsLoadedAt >= AdLifetime)
         {
+            if (Debug.isDebugBuild)
+                Debug.Log("Ads: no full-screen ad yet: round " + roundsSinceAd + " of " + RoundsPerAd + ", " +
+                          Mathf.RoundToInt(now - lastAdTime) + " of " + MinSecondsBetweenAds + " s, loaded " +
+                          (betweenRounds != null));
             next();
             return;
         }
@@ -285,16 +293,29 @@ public class Ads : MonoBehaviour
             // Full screen width; Google picks the best height for the phone.
             AdSize size = AdSize.GetCurrentOrientationAnchoredAdaptiveBannerAdSizeWithWidth(AdSize.FullWidth);
             banner = new BannerView(UnitId(BannerId, SampleBannerId), size, AdPosition.Bottom);
+            BannerView view = banner;
             banner.OnBannerAdLoaded += () => mainThread.Enqueue(() =>
             {
+                if (view != banner) return; // an old, replaced banner
+                float h = 0f;
+                try { h = banner.GetHeightInPixels(); }
+                catch (Exception e) { Debug.LogWarning("Ads: banner height: " + e.Message); }
+                // A hidden banner can report 0 (the editor's stand-in does):
+                // keep the last good height, else a safe estimate (Google's
+                // phone banners are 50-62 dp tall).
+                if (h > 0f) bannerHeight = h;
+                else if (bannerHeight <= 0f) bannerHeight = 62f * (Screen.dpi > 0f ? Screen.dpi / 160f : 2.75f);
+                if (Debug.isDebugBuild) Debug.Log("Ads: banner loaded, " + Mathf.RoundToInt(bannerHeight) + " px tall");
+
                 bannerFails = 0;
                 bannerLoaded = true;
                 ApplyBanner();
             });
             // After the first ad, Google refreshes the banner by itself; a failed
             // refresh keeps the old ad, so only the first load is retried.
-            banner.OnBannerAdLoadFailed += _ => mainThread.Enqueue(() =>
+            banner.OnBannerAdLoadFailed += error => mainThread.Enqueue(() =>
             {
+                Debug.LogWarning("Ads: banner failed to load: " + error?.GetMessage());
                 if (!bannerLoaded) StartCoroutine(After(RetryDelay(++bannerFails), LoadBanner));
             });
             banner.Hide(); // loads hidden; a round shows it
@@ -303,11 +324,38 @@ public class Ads : MonoBehaviour
         banner.LoadAd(new AdRequest());
     }
 
+    // Editor only: the stand-in banner is a scene object, so a scene change
+    // deletes it (a phone's real banner lives outside the scenes). Make a new
+    // one; the height measured before stays valid, so the board still keeps room.
+    private void RenewEditorBanner(Scene scene, LoadSceneMode mode)
+    {
+        if (banner == null) return;
+        try { banner.Destroy(); } catch (Exception) { }
+        banner = null;
+        LoadBanner();
+    }
+
     private void ApplyBanner()
     {
         if (banner == null || !bannerLoaded) return;
-        if (bannerWanted) banner.Show();
-        else banner.Hide();
+        try
+        {
+            if (bannerWanted) banner.Show();
+            else banner.Hide();
+            bannerReloads = 0;
+            if (Debug.isDebugBuild) Debug.Log("Ads: banner " + (bannerWanted ? "shown" : "hidden"));
+        }
+        catch (Exception e)
+        {
+            // In the Unity editor the stand-in banner is a scene object that a
+            // scene change deletes: make a new one (it shows once loaded, if
+            // still wanted). The height measured before stays valid.
+            Debug.Log("Ads: banner reloaded (" + e.GetType().Name + ")");
+            try { banner.Destroy(); } catch (Exception) { }
+            banner = null;
+            if (++bannerReloads <= 3) LoadBanner();
+            else bannerLoaded = false; // give up: no banner, no space kept for it
+        }
     }
 
     private void AdFinished()

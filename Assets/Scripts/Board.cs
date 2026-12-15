@@ -140,6 +140,8 @@ public class Board : MonoBehaviour
         // (Measured from the safe-area bottom, which is the most it can need.)
         float bannerPx = dpad ? 0f : Ads.BannerHeight;
         HasBannerSpace = bannerPx > 0f;
+        if (Debug.isDebugBuild)
+            Debug.Log(dpad ? "Board: D-pad mode, no banner" : "Board: banner space " + (HasBannerSpace ? "kept" : "not kept (no banner loaded yet)"));
         if (HasBannerSpace)
         {
             float gapPx = hudScaler != null ? bannerGapUnits * CanvasScale(hudScaler, screenW, screenH) : 0.025f * safeH;

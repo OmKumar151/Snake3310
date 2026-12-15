@@ -46,6 +46,9 @@ public class Services : MonoBehaviour
     private bool loading;
     private float shownProgress;
 
+    /// <summary>The loading screen is up (launch or a scene change).</summary>
+    public static bool IsLoading => Instance != null && Instance.loading;
+
     // ---------------- ACCOUNT ----------------
 
     /// <summary>Sign-in state, name or profile picture changed.</summary>

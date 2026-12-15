@@ -108,6 +108,16 @@ public class MenuUI : MonoBehaviour
         extras.Build(this);
         nameField = ProfileNameField.Build(profileNameText, RefreshProfile);
 
+        // Banner ad at the bottom: the bottom group moves up to make room.
+        var panelRt = (RectTransform)mainPanel.transform;
+        gameObject.AddComponent<MenuBanner>().Init(panelRt, new[]
+        {
+            panelRt.Find("ModeCard") as RectTransform,
+            (RectTransform)playButton.transform,
+            (RectTransform)skinsButton.transform,
+            (RectTransform)quitButton.transform,
+        }, decor, AnyPopupOpen);
+
         SaveData.CoinsChanged += RefreshCoins;
         SaveData.AvatarChanged += RefreshProfile;
         Services.AccountChanged += RefreshProfile;
