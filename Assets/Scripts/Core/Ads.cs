@@ -13,6 +13,9 @@ using UnityEngine;
 ///                   double the round's coins.
 ///   Between rounds  a full-screen ad when leaving the result screen, at most
 ///                   once every few rounds and never during play.
+///   Banner          a strip at the bottom of the screen during play, in
+///                   swipe mode only (the D-pad sits where it would go). The
+///                   board leaves room for it, so it never covers the game.
 ///
 /// Google's consent form (needed in the UK and EU) is shown first when it is
 /// required. Without consent, internet or a loaded ad the game simply carries
@@ -26,8 +29,13 @@ public class Ads : MonoBehaviour
     private const string RewardedId = "ca-app-pub-4662587833395933/1483804066";
     private const string BetweenRoundsId = "ca-app-pub-4662587833395933/7905742188";
 
+    // Banner unit (type "Banner" in AdMob). While empty, test builds show
+    // Google's sample banner and release builds show no banner at all.
+    private const string BannerId = "";
+
     private const string SampleRewardedId = "ca-app-pub-3940256099942544/5224354917";
     private const string SampleBetweenRoundsId = "ca-app-pub-3940256099942544/1033173712";
+    private const string SampleBannerId = "ca-app-pub-3940256099942544/9214589741";
 
     private const int RoundsPerAd = 3;
     private const float MinSecondsBetweenAds = 90f;
@@ -42,6 +50,10 @@ public class Ads : MonoBehaviour
     private InterstitialAd betweenRounds;
     private float rewardedLoadedAt, betweenRoundsLoadedAt;
     private int rewardedFails, betweenRoundsFails;
+
+    private BannerView banner;
+    private bool bannerLoaded, bannerWanted;
+    private int bannerFails;
 
     private bool started, showing, earned;
     private int roundsSinceAd;
@@ -68,6 +80,21 @@ public class Ads : MonoBehaviour
     {
         if (instance == null) next();
         else instance.PlayBetweenRounds(next);
+    }
+
+    /// <summary>
+    /// Height of the bottom banner in screen pixels; 0 while none has loaded.
+    /// The board reads it when a round's scene opens and leaves room for it.
+    /// </summary>
+    public static float BannerHeight =>
+        instance != null && instance.bannerLoaded ? instance.banner.GetHeightInPixels() : 0f;
+
+    /// <summary>Shows or hides the bottom banner (it stays loaded either way).</summary>
+    public static void ShowBanner(bool show)
+    {
+        if (instance == null) return;
+        instance.bannerWanted = show;
+        instance.ApplyBanner();
     }
 
     /// <summary>Players in some countries must be able to change their ad choices later.</summary>
@@ -138,6 +165,7 @@ public class Ads : MonoBehaviour
         {
             LoadRewarded();
             LoadBetweenRounds();
+            LoadBanner();
         }));
     }
 
@@ -243,6 +271,43 @@ public class Ads : MonoBehaviour
         betweenRounds.OnAdFullScreenContentClosed += () => mainThread.Enqueue(Finish);
         betweenRounds.OnAdFullScreenContentFailed += _ => mainThread.Enqueue(Finish);
         betweenRounds.Show();
+    }
+
+    // ---------------- BANNER ----------------
+
+    private void LoadBanner()
+    {
+        // Never ship Google's sample banner in a release build.
+        if (string.IsNullOrEmpty(BannerId) && !Debug.isDebugBuild) return;
+
+        if (banner == null)
+        {
+            // Full screen width; Google picks the best height for the phone.
+            AdSize size = AdSize.GetCurrentOrientationAnchoredAdaptiveBannerAdSizeWithWidth(AdSize.FullWidth);
+            banner = new BannerView(UnitId(BannerId, SampleBannerId), size, AdPosition.Bottom);
+            banner.OnBannerAdLoaded += () => mainThread.Enqueue(() =>
+            {
+                bannerFails = 0;
+                bannerLoaded = true;
+                ApplyBanner();
+            });
+            // After the first ad, Google refreshes the banner by itself; a failed
+            // refresh keeps the old ad, so only the first load is retried.
+            banner.OnBannerAdLoadFailed += _ => mainThread.Enqueue(() =>
+            {
+                if (!bannerLoaded) StartCoroutine(After(RetryDelay(++bannerFails), LoadBanner));
+            });
+            banner.Hide(); // loads hidden; a round shows it
+        }
+
+        banner.LoadAd(new AdRequest());
+    }
+
+    private void ApplyBanner()
+    {
+        if (banner == null || !bannerLoaded) return;
+        if (bannerWanted) banner.Show();
+        else banner.Hide();
     }
 
     private void AdFinished()

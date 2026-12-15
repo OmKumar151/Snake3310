@@ -107,6 +107,7 @@ public class GameUI : MonoBehaviour
 
     private void OnDestroy()
     {
+        Ads.ShowBanner(false); // leaving the game scene
         if (gm == null) return;
         gm.StateChanged -= OnStateChanged;
         gm.ScoreChanged -= OnScoreChanged;
@@ -138,6 +139,10 @@ public class GameUI : MonoBehaviour
         if (state == GameManager.GameState.Countdown && gm.WaitingForTap) intro.Show();
         else if (state == GameManager.GameState.Countdown || state == GameManager.GameState.Playing) intro.FadeOut();
         else intro.Hide();
+
+        // Banner ad only while the snake moves (after the tap-anywhere intro
+        // card), in the space the board left for it; never under a panel's buttons.
+        Ads.ShowBanner(inRound && !gm.WaitingForTap && Board.Instance != null && Board.Instance.HasBannerSpace);
 
         pausePanel.SetShown(state == GameManager.GameState.Paused);
 

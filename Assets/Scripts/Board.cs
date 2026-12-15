@@ -43,6 +43,12 @@ public class Board : MonoBehaviour
     public float controlsUnits = 70f;
     [Tooltip("Canvas units kept free above the bottom of the safe area for the D-pad.")]
     public float dpadUnits = 560f;
+    [Tooltip("Swipe mode with a banner ad loaded: canvas units of empty space between " +
+             "the top of the banner and the board, so swipes don't tap the ad.")]
+    public float bannerGapUnits = 50f;
+
+    /// <summary>The board left room at the bottom for the banner ad this round.</summary>
+    public bool HasBannerSpace { get; private set; }
 
     [Header("Parts (children in the Hierarchy)")]
     [Tooltip("Checkerboard. Its texture is generated at runtime to match the grid size.")]
@@ -121,13 +127,23 @@ public class Board : MonoBehaviour
         float safeY0 = safe.yMin / screenH, safeY1 = safe.yMax / screenH;
 
         // Exact space for the HUD and controls, from the canvas layout.
+        bool dpad = SaveData.Controls == ControlScheme.DPad;
+        float safeH = Mathf.Max(1f, safe.height);
         if (hudScaler != null)
         {
             float scale = CanvasScale(hudScaler, screenW, screenH);
-            float safeH = Mathf.Max(1f, safe.height);
-            bool dpad = SaveData.Controls == ControlScheme.DPad;
             topReserved = Mathf.Clamp(hudUnits * scale / safeH, 0f, 0.45f);
             bottomReserved = Mathf.Clamp((dpad ? dpadUnits : controlsUnits) * scale / safeH, 0f, 0.5f);
+        }
+
+        // Swipe mode: room for the banner ad plus a gap, when one has loaded.
+        // (Measured from the safe-area bottom, which is the most it can need.)
+        float bannerPx = dpad ? 0f : Ads.BannerHeight;
+        HasBannerSpace = bannerPx > 0f;
+        if (HasBannerSpace)
+        {
+            float gapPx = hudScaler != null ? bannerGapUnits * CanvasScale(hudScaler, screenW, screenH) : 0.025f * safeH;
+            bottomReserved = Mathf.Clamp(Mathf.Max(bottomReserved, (bannerPx + gapPx) / safeH), 0f, 0.5f);
         }
 
         float padding = sidePadding * cellSize;
