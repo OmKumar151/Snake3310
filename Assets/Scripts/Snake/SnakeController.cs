@@ -124,6 +124,13 @@ public class SnakeController : MonoBehaviour
             moveTimer -= StepDuration;
             if (TryStep()) continue;
 
+            // No grace time: crash at once, without a frame of standing still.
+            if (graceTime <= 0f)
+            {
+                Die();
+                break;
+            }
+
             // About to crash: hold at the cell edge for a moment first.
             stalled = true;
             stallTimer = graceTime;

@@ -108,16 +108,6 @@ public class MenuUI : MonoBehaviour
         extras.Build(this);
         nameField = ProfileNameField.Build(profileNameText, RefreshProfile);
 
-        // Banner ad at the bottom: the bottom group moves up to make room.
-        var panelRt = (RectTransform)mainPanel.transform;
-        gameObject.AddComponent<MenuBanner>().Init(panelRt, new[]
-        {
-            panelRt.Find("ModeCard") as RectTransform,
-            (RectTransform)playButton.transform,
-            (RectTransform)skinsButton.transform,
-            (RectTransform)quitButton.transform,
-        }, decor, AnyPopupOpen);
-
         SaveData.CoinsChanged += RefreshCoins;
         SaveData.AvatarChanged += RefreshProfile;
         Services.AccountChanged += RefreshProfile;
@@ -177,7 +167,8 @@ public class MenuUI : MonoBehaviour
         }
     }
 
-    private bool AnyPopupOpen()
+    /// <summary>A popup is open over the main panel (used by MenuBanner).</summary>
+    public bool AnyPopupOpen()
     {
         if (skinsPanel.IsShown || settingsPanel.IsShown || helpPanel.IsShown || quitPanel.IsShown ||
             profilePanel.IsShown || dailyPanel.IsShown)

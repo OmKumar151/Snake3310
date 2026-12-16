@@ -2,6 +2,7 @@
   "dependencies": {
     "com.google.ads.mobile": "file:com.google.ads.mobile-11.7.0.tgz",
     "com.unity.collab-proxy": "2.12.4",
+    "com.unity.device-simulator.devices": "1.0.1",
     "com.unity.external-dependency-manager": "2.1.1",
     "com.unity.feature.2d": "2.0.2",
     "com.unity.ide.rider": "3.0.40",

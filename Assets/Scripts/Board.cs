@@ -46,6 +46,10 @@ public class Board : MonoBehaviour
     [Tooltip("Swipe mode with a banner ad loaded: canvas units of empty space between " +
              "the top of the banner and the board, so swipes don't tap the ad.")]
     public float bannerGapUnits = 50f;
+    [Tooltip("D-pad mode: canvas units under the D-pad kept free for the banner ad (the D-pad " +
+             "object sits this high). A banner shows only if it fits here with the gap above. " +
+             "0 = no banner in D-pad mode.")]
+    public float dpadBannerRoomUnits = 0f;
 
     /// <summary>The board left room at the bottom for the banner ad this round.</summary>
     public bool HasBannerSpace { get; private set; }
@@ -136,13 +140,23 @@ public class Board : MonoBehaviour
             bottomReserved = Mathf.Clamp((dpad ? dpadUnits : controlsUnits) * scale / safeH, 0f, 0.5f);
         }
 
-        // Swipe mode: room for the banner ad plus a gap, when one has loaded.
-        // (Measured from the safe-area bottom, which is the most it can need.)
-        float bannerPx = dpad ? 0f : Ads.BannerHeight;
-        HasBannerSpace = bannerPx > 0f;
+        // Room for the banner ad plus a gap, when one has loaded. (Measured from
+        // the safe-area bottom, which is the most it can need.)
+        float bannerPx = Ads.BannerHeight;
+        float unitPx = hudScaler != null ? CanvasScale(hudScaler, screenW, screenH) : 0f;
+        if (dpad)
+        {
+            // The D-pad already sits above a strip kept for the banner (dpadUnits
+            // includes it); show the banner only if it fits under the D-pad.
+            HasBannerSpace = bannerPx > 0f && unitPx > 0f &&
+                             bannerPx + bannerGapUnits * unitPx <= dpadBannerRoomUnits * unitPx;
+        }
+        else HasBannerSpace = bannerPx > 0f;
+
         if (Debug.isDebugBuild)
-            Debug.Log(dpad ? "Board: D-pad mode, no banner" : "Board: banner space " + (HasBannerSpace ? "kept" : "not kept (no banner loaded yet)"));
-        if (HasBannerSpace)
+            Debug.Log("Board: " + (dpad ? "D-pad" : "swipe") + " mode, banner " +
+                      (HasBannerSpace ? "fits" : bannerPx > 0f ? "does not fit" : "not loaded yet"));
+        if (HasBannerSpace && !dpad)
         {
             float gapPx = hudScaler != null ? bannerGapUnits * CanvasScale(hudScaler, screenW, screenH) : 0.025f * safeH;
             bottomReserved = Mathf.Clamp(Mathf.Max(bottomReserved, (bannerPx + gapPx) / safeH), 0f, 0.5f);

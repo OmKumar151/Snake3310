@@ -141,7 +141,8 @@ public class GameUI : MonoBehaviour
         else intro.Hide();
 
         // Banner ad only while the snake moves (after the tap-anywhere intro
-        // card), in the space the board left for it; never under a panel's buttons.
+        // card), in the space left for it (below the board, or below the
+        // D-pad); never under a panel's buttons.
         Ads.ShowBanner(inRound && !gm.WaitingForTap && Board.Instance != null && Board.Instance.HasBannerSpace);
 
         pausePanel.SetShown(state == GameManager.GameState.Paused);
@@ -208,7 +209,12 @@ public class GameUI : MonoBehaviour
 
     private IEnumerator ShowResult()
     {
-        yield return new WaitForSecondsRealtime(gm.LevelWon ? resultDelay * 0.5f : resultDelay);
+        // A crash plays its whole death animation first, then a short beat.
+        bool crashed = !gm.LevelWon && !gm.BoardCleared;
+        float delay = gm.LevelWon ? resultDelay * 0.5f
+                    : crashed ? gm.DeathSequenceSeconds + resultDelay * 0.5f
+                    : resultDelay;
+        yield return new WaitForSecondsRealtime(delay);
 
         if ((gm.LevelWon || gm.BoardCleared) && TryShowVictory())
         {

@@ -7,7 +7,7 @@ public readonly struct SnakeSpeed
 {
     public readonly string name;
     public readonly float start, fastest, speedUpPerFood;
-    /// <summary>How long the snake waits at a wall or its body before crashing, so a late swipe still saves it.</summary>
+    /// <summary>How long the snake waits at a wall or its body before crashing, so a late swipe still saves it (0 = crash at once).</summary>
     public readonly float grace;
 
     private SnakeSpeed(string name, float start, float fastest, float speedUpPerFood, float grace)
@@ -21,9 +21,9 @@ public readonly struct SnakeSpeed
 
     public static readonly SnakeSpeed[] All =
     {
-        new SnakeSpeed("RELAXED", 0.24f, 0.14f, 0.002f, 0.30f),
-        new SnakeSpeed("NORMAL", 0.20f, 0.11f, 0.003f, 0.22f),
-        new SnakeSpeed("FAST", 0.17f, 0.08f, 0.004f, 0.15f),
+        new SnakeSpeed("RELAXED", 0.24f, 0.14f, 0.002f, 0f),
+        new SnakeSpeed("NORMAL", 0.20f, 0.11f, 0.003f, 0f),
+        new SnakeSpeed("FAST", 0.17f, 0.08f, 0.004f, 0f),
     };
 
     public static SnakeSpeed Current => All[UnityEngine.Mathf.Clamp(SaveData.GameSpeed, 0, All.Length - 1)];

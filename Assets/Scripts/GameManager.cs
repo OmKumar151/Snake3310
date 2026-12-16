@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -33,6 +34,15 @@ public class GameManager : MonoBehaviour
     public int eatVibrationMs = 12;
     public int powerUpVibrationMs = 25;
     public int deathVibrationMs = 140;
+
+    [Header("Death")]
+    [Tooltip("Seconds the dead snake holds still after the hit before the grey starts.")]
+    public float deathHitPause = 0f;
+    [Tooltip("Seconds for the snake to fade to grey from head to tail.")]
+    public float deathWaveTime = 0.25f;
+
+    /// <summary>How long the crash animation runs, from the hit to the whole snake grey.</summary>
+    public float DeathSequenceSeconds => deathHitPause + deathWaveTime;
 
     public GameState State { get; private set; } = GameState.Countdown;
     public GameMode Mode { get; private set; }
@@ -87,6 +97,7 @@ public class GameManager : MonoBehaviour
     private int countdownValue;
     private float powerUpTimer;
     private bool resuming;
+    private Coroutine deathRoutine;
     private int goldenEaten;
     private int powerUpsTaken;
 
@@ -205,6 +216,7 @@ public class GameManager : MonoBehaviour
 
     public void StartRound()
     {
+        StopDeath();
         Score = 0;
         CoinsEarned = 0;
         FoodsEaten = 0;
@@ -270,6 +282,7 @@ public class GameManager : MonoBehaviour
     {
         if (!CanContinue) return;
         continued = true;
+        StopDeath();
         Board.Instance.SetWrapLook(Mode == GameMode.NoWalls);
 
         snake.Revive();
@@ -493,16 +506,49 @@ public class GameManager : MonoBehaviour
 
     private void OnSnakeDied()
     {
-        snakeView.SetDead(true);
         ClearPowerUps(silent: true);
 
+        // Everything that says "you died" happens on the hit itself: the head
+        // bumps into what it hit, X eyes, a red flash, sound, shake, buzz.
+        // Then a short hold and the grey runs down the body. The round is
+        // over now; the results panel waits for the animation (GameUI).
+        snakeView.Crash();
+        snakeView.SetDead(true, deathWaveTime, deathHitPause);
         AudioManager.Play(Sfx.Die);
         Haptics.Vibrate(deathVibrationMs);
-        CameraShake.Shake(0.35f, 0.45f);
+        CameraShake.Shake(0.35f, 0.4f);
         Board.Instance.FlashFrame(Theme.Coral);
-        FxManager.Burst(snakeView.Head.position, Theme.Coral, 16, 5f);
+        FxManager.Burst(snakeView.Head.position + (Vector3)(Vector2)snake.Direction * 0.4f, Theme.Coral, 16, 5f);
 
         EndRound();
+
+        StopDeath();
+        deathRoutine = StartCoroutine(DeathSequence());
+    }
+
+    // Small grey puffs that follow the grey down the body, head to tail.
+    private IEnumerator DeathSequence()
+    {
+        yield return new WaitForSeconds(deathHitPause);
+
+        Board board = Board.Instance;
+        var grey = new Color(0.6f, 0.6f, 0.66f);
+        int last = snake.Length - 1;
+        int puffs = Mathf.Min(8, last);
+        for (int i = 1; i <= puffs; i++)
+        {
+            yield return new WaitForSeconds(deathWaveTime / (puffs + 1));
+            int cell = Mathf.RoundToInt(i * last / (float)puffs);
+            if (cell <= last) FxManager.Burst(board.GridToWorld(snake.Cells[cell]), grey, 5, 2f);
+        }
+
+        deathRoutine = null;
+    }
+
+    private void StopDeath()
+    {
+        if (deathRoutine != null) StopCoroutine(deathRoutine);
+        deathRoutine = null;
     }
 
     private void EndRound()

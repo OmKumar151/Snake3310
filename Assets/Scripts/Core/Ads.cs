@@ -14,9 +14,9 @@ using UnityEngine.SceneManagement;
 ///                   double the round's coins.
 ///   Between rounds  a full-screen ad when leaving the result screen, at most
 ///                   once every few rounds and never during play.
-///   Banner          a strip at the bottom of the screen during play, in
-///                   swipe mode only (the D-pad sits where it would go). The
-///                   board leaves room for it, so it never covers the game.
+///   Banner          a strip at the bottom of the main menu and of the game
+///                   screen during play. The board (or the D-pad) leaves room
+///                   for it, so it never covers the game or the controls.
 ///
 /// Google's consent form (needed in the UK and EU) is shown first when it is
 /// required. Without consent, internet or a loaded ad the game simply carries

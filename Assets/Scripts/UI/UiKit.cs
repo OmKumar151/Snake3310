@@ -251,16 +251,25 @@ public static class UiKit
         return panel;
     }
 
+    // Kept clear of the close button (30 inset + 110 wide + 16 gap, each side);
+    // a long title shrinks a little to fit.
     public static TMP_Text Title(RectTransform card, string text)
     {
-        return Txt(card, "Title", text, 76, Theme.Text, true,
-            Top, new Vector2(0, -50), new Vector2(card.sizeDelta.x - 220, 100));
+        TMP_Text t = Txt(card, "Title", text, 76, Theme.Text, true,
+            Top, new Vector2(0, -50), new Vector2(card.sizeDelta.x - 312, 100));
+        t.enableAutoSizing = true;
+        t.fontSizeMax = 76;
+        t.fontSizeMin = 54;
+        return t;
     }
 
     public static Button CloseButton(RectTransform card)
     {
-        return RoundButton(card, "CloseButton", Art.close,
+        Button b = RoundButton(card, "CloseButton", Art.close,
             Theme.SurfaceLight, Theme.Text, TopRight, new Vector2(-30, -30), 110);
+        // The X image has a wide transparent border: a larger image makes a bolder X.
+        ((RectTransform)b.transform.Find("Icon")).sizeDelta = new Vector2(94, 94);
+        return b;
     }
 
     /// <summary>A vertical scrolling list filling a card below its title.</summary>

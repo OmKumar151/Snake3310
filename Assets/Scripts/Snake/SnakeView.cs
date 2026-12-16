@@ -62,6 +62,12 @@ public class SnakeView : MonoBehaviour
     private float blinkTimer = 3f;
     private float blinkLeft;
     private bool dead;
+    // Death animation: the hit (head bumps forward and squashes), then grey
+    // runs from head (0) to tail (1).
+    private float crashClock = -1f;
+    private float deadWave = 1f;
+    private float deadWaveSpeed;
+    private const float CrashBumpTime = 0.32f;
     private float alpha = 1f;
     private float wiggleAmount;
     // Cells moved this round: the slither wave is fixed to the board, so the
@@ -133,9 +139,21 @@ public class SnakeView : MonoBehaviour
         flash = amount;
     }
 
-    public void SetDead(bool isDead)
+    /// <summary>The hit: the head bumps into what it crashed into.</summary>
+    public void Crash() => crashClock = 0f;
+
+    /// <summary>
+    /// Dead eyes and grey colours. With <paramref name="waveTime"/> the grey
+    /// runs from the head to the tail over that many seconds, starting
+    /// <paramref name="waveDelay"/> seconds from now.
+    /// </summary>
+    public void SetDead(bool isDead, float waveTime = 0f, float waveDelay = 0f)
     {
         dead = isDead;
+        deadWaveSpeed = waveTime > 0f ? 1.25f / waveTime : 0f;
+        deadWave = isDead && waveTime > 0f ? -waveDelay * deadWaveSpeed : 1f;
+        if (isDead) Flash(Theme.Coral, 1f);
+
         Sprite eyes = isDead ? eyesDead : eyesAlive;
         if (eyes != null) eyesRenderer.sprite = eyes;
 
@@ -155,6 +173,9 @@ public class SnakeView : MonoBehaviour
         alpha = Mathf.MoveTowards(alpha, targetAlpha, dt * 4f);
 
         UpdateBlink(dt);
+
+        if (crashClock >= 0f) crashClock += dt;
+        if (dead) deadWave = Mathf.MoveTowards(deadWave, 1.25f, dt * deadWaveSpeed);
 
         // The slither settles when the snake dies.
         wiggleAmount = Mathf.MoveTowards(wiggleAmount, dead ? 0f : 1f, dt * 3f);
@@ -194,14 +215,20 @@ public class SnakeView : MonoBehaviour
     {
         if (headRenderer == null || Skin == null) return;
 
-        Color c = Tint(Skin.headColor);
+        Color c = Tint(Skin.headColor, 0f);
         headRenderer.color = c;
         eyesRenderer.color = new Color(1f, 1f, 1f, c.a);
     }
 
-    private Color Tint(Color c)
+    /// <param name="u">Place along the body: 0 at the head, 1 at the tail tip.</param>
+    private Color Tint(Color c, float u)
     {
-        if (dead) c = Color.Lerp(c, new Color(0.45f, 0.45f, 0.5f), 0.6f);
+        if (dead)
+        {
+            // A soft edge 0.25 long sweeps from head to tail.
+            float grey = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((deadWave - u) / 0.25f));
+            c = Color.Lerp(c, new Color(0.45f, 0.45f, 0.5f), 0.6f * grey);
+        }
         if (flash > 0f) c = Color.Lerp(c, flashColor, flash * 0.7f);
         c.a *= alpha;
         return c;
@@ -213,6 +240,17 @@ public class SnakeView : MonoBehaviour
         // narrows a little, so the snake reads plump rather than pointy.
         float taper = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.7f, 1f, u));
         return bodyWidth * Mathf.Lerp(1f, tailWidthRatio, taper);
+    }
+
+    /// <summary>0..1: how far into the hit's bump the head is (0 when not crashing).</summary>
+    private float CrashBump()
+    {
+        if (crashClock < 0f || crashClock >= CrashBumpTime) return 0f;
+
+        // Fast in (0.06 s), slower ease back out.
+        const float In = 0.06f;
+        if (crashClock < In) return Mathf.SmoothStep(0f, 1f, crashClock / In);
+        return 1f - Mathf.SmoothStep(0f, 1f, (crashClock - In) / (CrashBumpTime - In));
     }
 
     // ---------------- PATH API ----------------
@@ -273,15 +311,17 @@ public class SnakeView : MonoBehaviour
 
             Vector2 range = pieceRange[i];
             var curve = new AnimationCurve();
-            var colors = new GradientColorKey[4];
+            // Eight keys (the most a Gradient takes) keep the dying grey wave smooth.
+            const int Keys = 8;
+            var colors = new GradientColorKey[Keys];
             var alphas = new GradientAlphaKey[2];
 
-            for (int k = 0; k < 4; k++)
+            for (int k = 0; k < Keys; k++)
             {
-                float t = k / 3f;
+                float t = k / (Keys - 1f);
                 float u = Mathf.Lerp(range.x, range.y, t);
                 curve.AddKey(t, WidthAt(u));
-                colors[k] = new GradientColorKey(Tint(Skin.Sample(u)), t);
+                colors[k] = new GradientColorKey(Tint(Skin.Sample(u), u), t);
             }
 
             alphas[0] = new GradientAlphaKey(alpha, 0f);
@@ -316,7 +356,11 @@ public class SnakeView : MonoBehaviour
         }
 
         head.rotation = Quaternion.Euler(0f, 0f, headAngle);
-        head.localScale = Vector3.one * headSize * (1f + 0.22f * pulse);
+
+        // On the hit the head squashes against what it hit, then springs back.
+        float bump = CrashBump();
+        float size = headSize * (1f + 0.22f * pulse);
+        head.localScale = new Vector3(size * (1f - 0.22f * bump), size * (1f + 0.16f * bump), 1f);
     }
 
     /// <summary>Snaps the head rotation (after a reset).</summary>
@@ -327,6 +371,7 @@ public class SnakeView : MonoBehaviour
         lastProgress = controller != null ? controller.Progress : 0f;
         pulse = flash = 0f;
         alpha = 1f;
+        crashClock = -1f;
         SetDead(false);
     }
 
@@ -387,6 +432,10 @@ public class SnakeView : MonoBehaviour
         }
 
         Vector2 headPos = PointAt(sStart, out Vector2 tangent);
+
+        // On the hit the head lunges a little way into what it hit, then recoils.
+        headPos += (Vector2)controller.Direction * (0.3f * CrashBump());
+
         EndPath(board.GridToWorld(headPos), -tangent);
     }
 
