@@ -205,11 +205,11 @@ public static class ReleaseBuild
         }
     }
 
-    // Game logo on the night-blue background, then straight into the game's
-    // own loading screen.
+    // Game icon with the ODAM Technologies logo under it, on the night-blue
+    // background, then straight into the game's own loading screen.
     private static void SetSplash()
     {
-        Sprite logo = Load<Sprite>("splash_logo");
+        Sprite logo = Load<Sprite>("splash_combined");
 
         PlayerSettings.SplashScreen.show = true;
         PlayerSettings.SplashScreen.showUnityLogo = false;
@@ -219,7 +219,7 @@ public static class ReleaseBuild
         PlayerSettings.SplashScreen.drawMode = PlayerSettings.SplashScreen.DrawMode.AllSequential;
         PlayerSettings.SplashScreen.overlayOpacity = 0f;
         PlayerSettings.SplashScreen.logos = logo != null
-            ? new[] { PlayerSettings.SplashScreenLogo.Create(1.5f, logo) }
+            ? new[] { PlayerSettings.SplashScreenLogo.Create(2f, logo) }
             : new PlayerSettings.SplashScreenLogo[0];
     }
 
